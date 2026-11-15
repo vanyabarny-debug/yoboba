@@ -580,7 +580,7 @@ export function normalize_menu_item_images(items: menu_item[]) {
   }));
 }
 
-/** цены, объёмы и флаги карточки — из актуального меню в коде */
+/** дополняет старые/неполные позиции дефолтами, но не затирает ручные правки админки */
 export function merge_menu_item_catalog(items: menu_item[], removed_ids: Iterable<string> = []): menu_item[] {
   const removed = new Set([...removed_ids, ...dropped_menu_item_ids]);
   const { by_id, by_name } = get_default_lookups();
@@ -590,9 +590,9 @@ export function merge_menu_item_catalog(items: menu_item[], removed_ids: Iterabl
     const item = fold_legacy_categories(raw);
     return {
       ...item,
-      price: fallback.price,
-      volumes: fallback.volumes,
-      has_toppings: fallback.has_toppings,
+      price: typeof item.price === 'number' && Number.isFinite(item.price) ? item.price : fallback.price,
+      volumes: item.volumes?.length ? item.volumes : fallback.volumes,
+      has_toppings: typeof item.has_toppings === 'boolean' ? item.has_toppings : fallback.has_toppings,
       cold: typeof item.cold === 'boolean' ? item.cold : fallback.cold,
       hot: typeof item.hot === 'boolean' ? item.hot : fallback.hot,
       composition:
