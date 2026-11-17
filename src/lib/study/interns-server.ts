@@ -241,7 +241,7 @@ async function upsert_local(next: intern) {
     const merged = {
       ...prev,
       ...next,
-      created_at: prev.created_at,
+      created_at: next.created_at || prev.created_at,
       role: keep_creator ? prev.role : next.role,
       works: next.works.length ? next.works : prev.works,
     };
@@ -339,12 +339,13 @@ export async function upsert_intern(input: intern_apply_input): Promise<intern> 
 
     if (existing) {
       const prev = parse_intern(existing as Record<string, unknown>);
+      const now = new Date().toISOString();
       saved = {
         ...parsed,
         id: prev.id,
-        status: prev.status,
-        created_at: prev.created_at,
-        updated_at: new Date().toISOString(),
+        status: 'new',
+        created_at: now,
+        updated_at: now,
         feedback_mood: prev.feedback_mood,
         feedback_liked: prev.feedback_liked,
         feedback_disliked: prev.feedback_disliked,
