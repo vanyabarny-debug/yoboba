@@ -182,6 +182,7 @@ function parse_intern(raw: Record<string, unknown>): intern {
     feedback_liked: as_string(raw.feedback_liked) || as_string(extra.feedback_liked),
     feedback_disliked: as_string(raw.feedback_disliked) || as_string(extra.feedback_disliked),
     feedback_at: as_string(raw.feedback_at) || as_string(extra.feedback_at) || null,
+    course_completed_at: as_string(raw.course_completed_at) || as_string(extra.course_completed_at) || null,
     quiz_results: parse_quizzes(raw.quiz_results ?? extra.quizzes),
   };
 }
@@ -207,12 +208,14 @@ function to_row(intern: intern) {
     feedback_liked: intern.feedback_liked,
     feedback_disliked: intern.feedback_disliked,
     feedback_at: intern.feedback_at,
+    course_completed_at: intern.course_completed_at,
     quiz_results: intern.quiz_results,
     course: {
       feedback_mood: intern.feedback_mood,
       feedback_liked: intern.feedback_liked,
       feedback_disliked: intern.feedback_disliked,
       feedback_at: intern.feedback_at,
+      course_completed_at: intern.course_completed_at,
       quizzes: intern.quiz_results,
       role: intern.role,
       works: intern.works,
@@ -311,6 +314,7 @@ export function parse_apply_input(body: intern_apply_input): intern | { error: s
     feedback_liked: '',
     feedback_disliked: '',
     feedback_at: null,
+    course_completed_at: null,
     quiz_results: [],
   };
 }
@@ -345,6 +349,7 @@ export async function upsert_intern(input: intern_apply_input): Promise<intern> 
         feedback_liked: prev.feedback_liked,
         feedback_disliked: prev.feedback_disliked,
         feedback_at: prev.feedback_at,
+        course_completed_at: prev.course_completed_at,
         quiz_results: prev.quiz_results,
       };
       const { error } = await admin.from('study_interns').update(to_row(saved)).eq('id', prev.id);
@@ -380,6 +385,7 @@ export async function list_interns(): Promise<intern[]> {
           feedback_liked: row.feedback_liked || extra.feedback_liked,
           feedback_disliked: row.feedback_disliked || extra.feedback_disliked,
           feedback_at: row.feedback_at || extra.feedback_at,
+          course_completed_at: row.course_completed_at || extra.course_completed_at,
           quiz_results: row.quiz_results.length ? row.quiz_results : extra.quiz_results,
         };
       });
@@ -449,6 +455,7 @@ export async function save_intern_feedback(input: {
   liked?: string;
   disliked?: string;
   quizzes?: intern_quiz_block[];
+  completed_at?: string;
 }): Promise<intern | null> {
   const phone = normalize_phone(input.phone) || as_string(input.phone);
   const digits = last10(phone);
@@ -460,6 +467,7 @@ export async function save_intern_feedback(input: {
   const disliked = as_string(input.disliked);
   const quizzes = parse_quizzes(input.quizzes);
   const now = new Date().toISOString();
+  const completed_at = as_string(input.completed_at);
   const e164 = normalize_phone(phone) || `+7${digits}`;
 
   const rows = await load_local();
@@ -490,6 +498,7 @@ export async function save_intern_feedback(input: {
       feedback_liked: '',
       feedback_disliked: '',
       feedback_at: null,
+      course_completed_at: null,
       quiz_results: [],
     };
   }
@@ -503,6 +512,7 @@ export async function save_intern_feedback(input: {
     feedback_liked: liked || current.feedback_liked,
     feedback_disliked: disliked || current.feedback_disliked,
     feedback_at: mood || liked || disliked ? now : current.feedback_at,
+    course_completed_at: completed_at || current.course_completed_at,
     quiz_results: quizzes.length ? quizzes : current.quiz_results,
   };
 
@@ -523,7 +533,7 @@ async function find_supabase_by_phone(e164: string, digits: string): Promise<int
 
 function is_unknown_column(message: string | undefined) {
   const msg = message || '';
-  return /feedback_mood|quiz_results|course|schema cache|does not exist|could not find/i.test(msg);
+  return /feedback_mood|quiz_results|course_completed_at|course|schema cache|does not exist|could not find/i.test(msg);
 }
 
 async function write_intern_row(row: intern) {

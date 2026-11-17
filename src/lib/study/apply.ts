@@ -140,8 +140,8 @@ export const steps: Step[] = [
     id: 'city',
     kind: 'text',
     kicker: 'точка',
-    title: 'в каком городе ты сейчас?',
-    placeholder: 'город',
+    title: 'на какой точке хочешь работать?',
+    placeholder: 'точка',
     input: 'text',
   },
   {

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { clear_session } from '@/lib/demo-auth';
 import { AdminSpotProvider, useAdminSpot } from '@/components/admin/admin-spot-context';
+import { intern_notice_count, intern_seen_event_name, load_intern_seen, type intern } from '@/lib/study/interns';
 
 export const admin_tabs = [
   {
@@ -262,6 +263,32 @@ function SettingsMenu() {
 export function AdminHeader({ actions, wide = false }: { actions?: React.ReactNode; wide?: boolean }) {
   const pathname = usePathname() || '/admin';
   const router = useRouter();
+  const [intern_notices, set_intern_notices] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    async function refresh_notices() {
+      const res = await fetch('/api/admin/interns');
+      const data = (await res.json()) as { interns?: intern[] };
+      if (!alive || !res.ok) return;
+      set_intern_notices(intern_notice_count(data.interns ?? [], load_intern_seen()));
+    }
+    void refresh_notices().catch(() => {
+      if (alive) set_intern_notices(0);
+    });
+    function on_seen() {
+      void refresh_notices().catch(() => {
+        if (alive) set_intern_notices(0);
+      });
+    }
+    window.addEventListener(intern_seen_event_name, on_seen);
+    window.addEventListener('storage', on_seen);
+    return () => {
+      alive = false;
+      window.removeEventListener(intern_seen_event_name, on_seen);
+      window.removeEventListener('storage', on_seen);
+    };
+  }, []);
 
   async function handle_logout() {
     await clear_session();
@@ -301,7 +328,7 @@ export function AdminHeader({ actions, wide = false }: { actions?: React.ReactNo
         <nav className="mt-1.5 flex min-w-0 gap-0.5 overflow-x-auto stories-scroll -mx-1 px-1">
           {admin_tabs.map((tab) => {
             const active = tab.match(pathname);
-            const class_name = `shrink-0 px-2 py-1.5 text-sm font-medium transition-colors ${
+            const class_name = `shrink-0 inline-flex items-center px-2 py-1.5 text-sm font-medium transition-colors ${
               active
                 ? 'text-accent'
                 : 'text-neutral-500 hover:text-neutral-800'
@@ -309,6 +336,11 @@ export function AdminHeader({ actions, wide = false }: { actions?: React.ReactNo
             return (
               <Link key={tab.href} href={tab.href} className={class_name}>
                 {tab.label}
+                {tab.href === '/admin/spots' && intern_notices > 0 ? (
+                  <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                    {intern_notices}
+                  </span>
+                ) : null}
               </Link>
             );
           })}
