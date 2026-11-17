@@ -4,11 +4,16 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   days_in_month,
   default_business_plan,
+  default_plan_fantasy,
   format_rub,
   month_label,
+  new_id,
   size_label,
+  type approved_business_plan,
   type business_plan,
+  type plan_fantasy,
   type plan_horizon,
+  type plan_metric_id,
   type plan_strategy_id,
   type sales_cell,
 } from '@/lib/finance/model';
@@ -30,6 +35,14 @@ import {
   type roadmap_feasibility,
   type roadmap_month,
 } from '@/lib/finance/plan-engine';
+import {
+  build_manual_plan_metrics,
+  build_model_plan_metrics,
+  format_plan_metric,
+  resolve_approved_plan,
+  toggle_plan_kpi,
+  upsert_approved_plan,
+} from '@/lib/finance/plan-tracking';
 import type { section_props } from '@/components/admin/finance/use-finance';
 import type { store_rhythm } from '@/lib/customer-analytics';
 import SalesSection from '@/components/admin/finance/sales-section';
@@ -53,6 +66,27 @@ type fact_response = {
   sales: Record<string, Record<string, sales_cell>>;
   by_spot?: { spot_id: string | null; revenue: number; orders: number; label: string }[];
   rhythm?: store_rhythm;
+  analytics?: {
+    avg_check: number;
+    avg_cups_per_order: number;
+    unique_customers: number;
+    returned_customers_30d: number;
+    returned_customers_30d_rate: number | null;
+    highlights: {
+      taro: number;
+      mango_marakuya: number;
+      combos: number;
+    };
+    promo_taro_20: {
+      orders: number;
+      customers: number;
+      customers_with_3_plus_orders: number;
+    };
+    writeoffs: {
+      sum: number;
+      count: number;
+    };
+  } | null;
   unmatched?: { menu_id: string; name: string; qty: number; revenue: number }[];
   error?: string;
 };
@@ -75,9 +109,18 @@ function plan_of(state: section_props['state']): business_plan {
   return { ...default_business_plan(), ...(state.businessPlan ?? {}) };
 }
 
+function fantasy_of(state: section_props['state']): plan_fantasy {
+  return { ...default_plan_fantasy(), ...(state.planFantasy ?? {}) };
+}
+
+function metric_target_value(plan: approved_business_plan | undefined, id: plan_metric_id) {
+  return plan?.metrics.find((metric) => metric.id === id);
+}
+
 export default function PlanSection(props: section_props) {
   const { state, set_state, month, spot_id = '' } = props;
   const bp = plan_of(state);
+  const fantasy = fantasy_of(state);
   const [fact, set_fact] = useState<fact_response | null>(null);
   const [prev_fact, set_prev_fact] = useState<fact_response | null>(null);
   const [loading, set_loading] = useState(false);
@@ -164,6 +207,11 @@ export default function PlanSection(props: section_props) {
   const current_row = roadmap.find((r) => r.month === selected_roadmap_month) ?? roadmap[0];
   const first = roadmap[0];
   const days = days_in_month(current_row?.month ?? month);
+  const approved_plan = useMemo(
+    () => resolve_approved_plan(state.approvedPlans, month, spot_id),
+    [state.approvedPlans, month, spot_id]
+  );
+  const manual_preview = useMemo(() => build_manual_plan_metrics(fantasy), [fantasy]);
 
   const verdict = useMemo(() => {
     if (!baseline || !current_row || bp.monthlyNetTarget <= 0) return null;
@@ -190,8 +238,51 @@ export default function PlanSection(props: section_props) {
       .slice(0, 12);
   }, [current_row]);
 
+  const model_metrics = useMemo(() => {
+    if (!current_row) return null;
+    const actual_cups = Math.max(1, fact?.cups ?? current_row.solve.drinks ?? 1);
+    const scale = current_row.solve.drinks > 0 ? current_row.solve.drinks / actual_cups : 1;
+    const analytics = fact?.analytics;
+    const avg_cups_per_order =
+      analytics?.avg_cups_per_order ??
+      ((fact?.orders ?? 0) > 0 ? Math.max(0.1, (fact?.cups ?? 0) / Math.max(1, fact?.orders ?? 0)) : 1);
+    const unique_customers = analytics ? Math.max(0, Math.round(analytics.unique_customers * scale)) : 0;
+    const returned_customers_30d = analytics
+      ? Math.min(unique_customers, Math.max(0, Math.round(analytics.returned_customers_30d * scale)))
+      : 0;
+    const returned_rate =
+      unique_customers > 0
+        ? Math.round((returned_customers_30d / unique_customers) * 100)
+        : (analytics?.returned_customers_30d_rate ?? 0);
+    return build_model_plan_metrics({
+      revenue: current_row.solve.revenue,
+      cups: current_row.solve.drinks,
+      avgCupsPerOrder: avg_cups_per_order,
+      netProfit: current_row.solve.net,
+      uniqueCustomers: unique_customers,
+      returnedCustomers30d: returned_customers_30d,
+      returnedCustomers30dRate: returned_rate,
+      writeoffsSum: analytics ? Math.round(analytics.writeoffs.sum * scale) : 0,
+      taroCups: analytics ? Math.round(analytics.highlights.taro * scale) : 0,
+      mangoMarakuyaCups: analytics ? Math.round(analytics.highlights.mango_marakuya * scale) : 0,
+      combos: analytics ? Math.round(analytics.highlights.combos * scale) : 0,
+      promoTaro20Orders: analytics ? Math.round(analytics.promo_taro_20.orders * scale) : 0,
+      promoTaro20Customers: analytics ? Math.round(analytics.promo_taro_20.customers * scale) : 0,
+      promoTaro20CustomersWith3PlusOrders: analytics
+        ? Math.round(analytics.promo_taro_20.customers_with_3_plus_orders * scale)
+        : 0,
+    });
+  }, [current_row, fact]);
+
   function set_plan(patch: Partial<business_plan>) {
     set_state((prev) => patch_business_plan(prev, { ...patch, strategyId: 'custom' }));
+  }
+
+  function set_fantasy(patch: Partial<plan_fantasy>) {
+    set_state((prev) => ({
+      ...prev,
+      planFantasy: { ...default_plan_fantasy(), ...(prev.planFantasy ?? {}), ...patch },
+    }));
   }
 
   function set_preset(id: Exclude<plan_strategy_id, 'custom'>) {
@@ -252,23 +343,252 @@ export default function PlanSection(props: section_props) {
     setTimeout(() => set_applied_msg(''), 3500);
   }
 
+  function fix_plan(source: 'manual' | 'model') {
+    const metrics = source === 'manual' ? manual_preview.metrics : model_metrics;
+    if (!metrics?.length) return;
+    const title = source === 'manual' ? `ручной план · ${month_label(month)}` : `план от модели · ${month_label(month)}`;
+    const next = {
+      id: new_id('approved_plan'),
+      month,
+      spotId: spot_id || undefined,
+      title,
+      source,
+      createdAt: new Date().toISOString(),
+      metrics,
+    } satisfies approved_business_plan;
+    set_state((prev) => ({
+      ...prev,
+      approvedPlans: upsert_approved_plan(prev.approvedPlans, next),
+    }));
+    set_applied_msg(`${title} зафиксирован`);
+    setTimeout(() => set_applied_msg(''), 3500);
+  }
+
+  function toggle_kpi(metric_id: plan_metric_id) {
+    set_state((prev) => ({
+      ...prev,
+      planKpis: toggle_plan_kpi(prev.planKpis, metric_id),
+    }));
+  }
+
   return (
     <div className="space-y-5">
       <div>
         <h2 className="text-lg font-semibold text-neutral-900">как работает план</h2>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-neutral-600">
-          <li>ты задаёшь желаемую чистую прибыль точки в месяц</li>
-          <li>
-            система считает, какая выручка и сколько стаканов нужно — из твоих фиксов, налога и микса продаж
-          </li>
-          <li>
-            сравнивает с объективной ёмкостью (прошлый месяц / экстраполяция текущего) и говорит: реально или нет
-            — и почему
-          </li>
-          <li>раскладывает нужные продажи по напиткам; кнопкой записываешь qty в таблицу плана</li>
+          <li>`фантазия` — это черновик сценария: либо от модели, либо руками</li>
+          <li>кнопка `зафиксировать` превращает сценарий в настоящий план месяца</li>
+          <li>после фиксации дашборд сравнивает факт с этим планом и считает выполнение</li>
+          <li>любую утверждённую метрику можно сделать KPI и поднять в верх дашборда</li>
         </ol>
       </div>
 
+      <Card title="режим плана" hint="черновик отдельно, настоящий план отдельно">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex gap-1 rounded-pill border border-neutral-200/80 bg-white p-1">
+            {(
+              [
+                ['model', 'от модели'],
+                ['manual', 'фантазия'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={fantasy.mode === id ? chip_active : chip_idle}
+                onClick={() => set_fantasy({ mode: id })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className={btn_primary}
+            onClick={() => fix_plan(fantasy.mode === 'manual' ? 'manual' : 'model')}
+            disabled={fantasy.mode === 'manual' ? !manual_preview.metrics.length : !model_metrics?.length}
+          >
+            зафиксировать как план
+          </button>
+        </div>
+        <p className="mt-3 text-sm text-neutral-500">
+          {fantasy.mode === 'manual'
+            ? 'в фантазии ты руками задаёшь трафик, чек, расходы и продуктовые метрики. это не факт, пока не зафиксируешь.'
+            : 'режим от модели опирается на реальный факт продаж, себес, налоги и ёмкость точки.'}
+        </p>
+      </Card>
+
+      <Card
+        title="настоящий план месяца"
+        hint={approved_plan ? `активен на ${month_label(month)}` : 'ещё не зафиксирован'}
+        actions={
+          approved_plan ? (
+            <button
+              type="button"
+              className={btn_secondary}
+              onClick={() => fix_plan(fantasy.mode === 'manual' ? 'manual' : 'model')}
+            >
+              обновить текущим сценарием
+            </button>
+          ) : null
+        }
+      >
+        {approved_plan ? (
+          <div className="space-y-4">
+            <div className="rounded-2xl bg-neutral-50 px-4 py-3 text-sm text-neutral-600">
+              <span className="font-medium text-neutral-900">{approved_plan.title}</span>
+              {approved_plan.spotId ? ' · по текущей точке' : ' · по всем точкам'}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {(['revenue', 'orders', 'cups', 'avg_check', 'net_profit'] as plan_metric_id[]).map((metric_id) => {
+                const metric = metric_target_value(approved_plan, metric_id);
+                if (!metric) return null;
+                return (
+                  <StatCard
+                    key={metric.id}
+                    label={metric.label}
+                    value={format_plan_metric(metric)}
+                    hint={state.planKpis?.includes(metric.id) ? 'в KPI' : undefined}
+                    tone={state.planKpis?.includes(metric.id) ? 'accent' : 'default'}
+                  />
+                );
+              })}
+            </div>
+            <div className="space-y-2">
+              {approved_plan.metrics.map((metric) => {
+                const active = state.planKpis?.includes(metric.id);
+                return (
+                  <div
+                    key={metric.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-100 bg-white px-3 py-2.5"
+                  >
+                    <div>
+                      <p className="text-sm font-medium text-neutral-900">{metric.label}</p>
+                      <p className="text-xs text-neutral-400">{format_plan_metric(metric)}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className={active ? chip_active : chip_idle}
+                      onClick={() => toggle_kpi(metric.id)}
+                    >
+                      {active ? 'убрать из kpi' : 'сделать kpi'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-neutral-500">
+            пока плана нет. собери сценарий выше и нажми `зафиксировать как план`.
+          </p>
+        )}
+      </Card>
+
+      {fantasy.mode === 'manual' ? (
+        <>
+          <Card
+            title="фантазия руками"
+            hint="вводишь любые числа и сразу видишь, что получится по плану месяца"
+            actions={
+              <button type="button" className={btn_primary} onClick={() => fix_plan('manual')}>
+                зафиксировать ручной план
+              </button>
+            }
+          >
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">трафик</span>
+                <NumInput value={fantasy.traffic} min={0} step={10} on_change={(v) => set_fantasy({ traffic: Math.max(0, Math.round(v)) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">конверсия, %</span>
+                <NumInput value={fantasy.conversionPct} min={0} step={1} on_change={(v) => set_fantasy({ conversionPct: Math.max(0, v) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">средний чек, ₽</span>
+                <NumInput value={fantasy.avgCheck} min={0} step={10} on_change={(v) => set_fantasy({ avgCheck: Math.max(0, Math.round(v)) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">стаканов в заказе</span>
+                <NumInput value={fantasy.avgCupsPerOrder} min={0} step={0.1} on_change={(v) => set_fantasy({ avgCupsPerOrder: Math.max(0.1, Math.round(v * 10) / 10) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">себес, %</span>
+                <NumInput value={fantasy.cogsPct} min={0} step={1} on_change={(v) => set_fantasy({ cogsPct: Math.max(0, v) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">налог, %</span>
+                <NumInput value={fantasy.taxPct} min={0} step={1} on_change={(v) => set_fantasy({ taxPct: Math.max(0, v) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">аренда, ₽</span>
+                <NumInput value={fantasy.rent} min={0} step={1000} on_change={(v) => set_fantasy({ rent: Math.max(0, Math.round(v)) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">фот, ₽</span>
+                <NumInput value={fantasy.payroll} min={0} step={1000} on_change={(v) => set_fantasy({ payroll: Math.max(0, Math.round(v)) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">прочие пост., ₽</span>
+                <NumInput value={fantasy.otherFixed} min={0} step={1000} on_change={(v) => set_fantasy({ otherFixed: Math.max(0, Math.round(v)) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">маркетинг, ₽</span>
+                <NumInput value={fantasy.marketing} min={0} step={1000} on_change={(v) => set_fantasy({ marketing: Math.max(0, Math.round(v)) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">оборудование, ₽</span>
+                <NumInput value={fantasy.equipment} min={0} step={1000} on_change={(v) => set_fantasy({ equipment: Math.max(0, Math.round(v)) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">списания, ₽</span>
+                <NumInput value={fantasy.writeoffs} min={0} step={500} on_change={(v) => set_fantasy({ writeoffs: Math.max(0, Math.round(v)) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">уникальные клиенты</span>
+                <NumInput value={fantasy.uniqueCustomers} min={0} step={10} on_change={(v) => set_fantasy({ uniqueCustomers: Math.max(0, Math.round(v)) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">вернувшиеся за 30 дней</span>
+                <NumInput value={fantasy.returnedCustomers30d} min={0} step={1} on_change={(v) => set_fantasy({ returnedCustomers30d: Math.max(0, Math.round(v)) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">таро, стаканов</span>
+                <NumInput value={fantasy.taroCups} min={0} step={1} on_change={(v) => set_fantasy({ taroCups: Math.max(0, Math.round(v)) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">манго-маракуйя</span>
+                <NumInput value={fantasy.mangoMarakuyaCups} min={0} step={1} on_change={(v) => set_fantasy({ mangoMarakuyaCups: Math.max(0, Math.round(v)) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">комбо</span>
+                <NumInput value={fantasy.combos} min={0} step={1} on_change={(v) => set_fantasy({ combos: Math.max(0, Math.round(v)) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">таро -20% заказы</span>
+                <NumInput value={fantasy.promoTaro20Orders} min={0} step={1} on_change={(v) => set_fantasy({ promoTaro20Orders: Math.max(0, Math.round(v)) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">таро -20% клиенты</span>
+                <NumInput value={fantasy.promoTaro20Customers} min={0} step={1} on_change={(v) => set_fantasy({ promoTaro20Customers: Math.max(0, Math.round(v)) })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-neutral-500">из них 3+ заказов</span>
+                <NumInput value={fantasy.promoTaro20CustomersWith3PlusOrders} min={0} step={1} on_change={(v) => set_fantasy({ promoTaro20CustomersWith3PlusOrders: Math.max(0, Math.round(v)) })} />
+              </label>
+            </div>
+          </Card>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard label="заказы" value={manual_preview.summary.orders.toLocaleString('ru-RU')} hint="трафик × конверсия" />
+            <StatCard label="стаканы" value={manual_preview.summary.cups.toLocaleString('ru-RU')} hint="заказы × стаканов в заказе" />
+            <StatCard label="выручка" value={format_rub(manual_preview.summary.revenue)} hint="заказы × средний чек" tone="accent" />
+            <StatCard label="чистая" value={format_rub(manual_preview.summary.net_profit)} hint={`возвратность ${manual_preview.summary.returned_rate}%`} tone={manual_preview.summary.net_profit >= 0 ? 'good' : 'bad'} />
+          </div>
+        </>
+      ) : (
+        <>
       <Card
         title="хочу чистую в месяц"
         hint="прибыль точки; реинвест не обязателен — можно 0% и всё забирать себе"
@@ -759,6 +1079,8 @@ export default function PlanSection(props: section_props) {
           </div>
         </Card>
       ) : null}
+        </>
+      )}
 
       <div className="space-y-3 border-t border-neutral-200/80 pt-5">
         <div>

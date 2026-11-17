@@ -8,6 +8,8 @@ import { STUDY_NAME } from '@/lib/brand';
 // тайминги композиции:
 const EXIT_AT = 4300; // вся заставка растворяется в прозрачность
 const REMOVE_AT = 5600; // убираем из DOM
+const LITE_EXIT_AT = 1100; // старый iPhone/Safari: быстро показываем логотип и уходим
+const LITE_REMOVE_AT = 1650;
 const SPLASH_SEEN_KEY = 'yoboba_splash_seen';
 const SQUAD_SPLASH_SEEN_KEY = 'yosquad_splash_seen';
 const STUDY_SPLASH_SEEN_KEY = 'yostudy_splash_seen';
@@ -34,6 +36,19 @@ function is_study_path(path: string | null) {
   return Boolean(path?.startsWith('/study'));
 }
 
+function is_low_end_ios_safari() {
+  if (typeof window === 'undefined') return false;
+  const ua = window.navigator.userAgent;
+  const ios =
+    /iphone|ipad|ipod/i.test(ua) ||
+    (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+  if (!ios) return false;
+  const safari = /safari/i.test(ua) && !/crios|fxios|edgios|opios|mercury/i.test(ua);
+  if (!safari) return false;
+  const ios_major = Number(ua.match(/OS (\d+)_/i)?.[1] || 0);
+  return ios_major > 0 && ios_major <= 12;
+}
+
 export default function AppSplash() {
   const pathname = usePathname();
   const is_squad = is_squad_path(pathname);
@@ -41,6 +56,7 @@ export default function AppSplash() {
   const seen_key = is_study ? STUDY_SPLASH_SEEN_KEY : is_squad ? SQUAD_SPLASH_SEEN_KEY : SPLASH_SEEN_KEY;
 
   const [removed, set_removed] = useState(false);
+  const [lite_mode, set_lite_mode] = useState(false);
   const [phase, set_phase] = useState<'run' | 'swap' | 'exit'>('run');
   const canvas_ref = useRef<HTMLCanvasElement>(null);
   const logo_ref = useRef<HTMLDivElement>(null);
@@ -54,6 +70,7 @@ export default function AppSplash() {
   /* eslint-disable react-hooks/set-state-in-effect -- до первой отрисовки, иначе у вернувшегося гостя мигнёт сплэш */
   useLayoutEffect(() => {
     if (typeof window === 'undefined') return;
+    set_lite_mode(is_low_end_ios_safari());
     try {
       if (sessionStorage.getItem(seen_key) === '1') {
         skip_ref.current = true;
@@ -73,7 +90,9 @@ export default function AppSplash() {
     if (typeof window === 'undefined') return;
     if (skip_ref.current) return;
 
-    const t_exit = setTimeout(() => set_phase('exit'), EXIT_AT);
+    const exit_at = lite_mode ? LITE_EXIT_AT : EXIT_AT;
+    const remove_at = lite_mode ? LITE_REMOVE_AT : REMOVE_AT;
+    const t_exit = setTimeout(() => set_phase('exit'), exit_at);
     const t_remove = setTimeout(() => {
       try {
         sessionStorage.setItem(seen_key, '1');
@@ -81,17 +100,18 @@ export default function AppSplash() {
         /* ignore */
       }
       set_removed(true);
-    }, REMOVE_AT);
+    }, remove_at);
 
     return () => {
       clearTimeout(t_exit);
       clearTimeout(t_remove);
     };
-  }, [seen_key]);
+  }, [seen_key, lite_mode]);
 
   useEffect(() => {
     const canvas = canvas_ref.current;
     if (!canvas) return;
+    if (lite_mode) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -388,7 +408,7 @@ export default function AppSplash() {
       window.removeEventListener('resize', on_resize);
       window.visualViewport?.removeEventListener('resize', on_resize);
     };
-  }, [removed, is_squad, is_study]);
+  }, [removed, is_squad, is_study, lite_mode]);
 
   if (removed) return null;
 
@@ -399,7 +419,7 @@ export default function AppSplash() {
       aria-label="загрузка приложения"
       aria-hidden={phase !== 'run'}
     >
-      <canvas ref={canvas_ref} className="app-splash-canvas" aria-hidden="true" />
+      {!lite_mode ? <canvas ref={canvas_ref} className="app-splash-canvas" aria-hidden="true" /> : null}
 
       <div className="app-splash-content">
         <div ref={logo_ref} className="app-splash-logo">

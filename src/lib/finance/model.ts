@@ -8,7 +8,7 @@ import { expand_items_for_stock } from '@/lib/combo';
 import { seller_month_pay } from '@/lib/staff-schedule';
 import { get_item_volumes } from '@/lib/product-details';
 
-export const FINANCE_STATE_VERSION = 10;
+export const FINANCE_STATE_VERSION = 11;
 
 export type plan_horizon = 3 | 6 | 12;
 export type plan_strategy_id = 'launch' | 'conservative' | 'balanced' | 'growth' | 'custom';
@@ -42,6 +42,68 @@ export type business_plan = {
   assumedCupsPerDay: number;
 };
 
+export type plan_metric_id =
+  | 'revenue'
+  | 'orders'
+  | 'cups'
+  | 'avg_check'
+  | 'avg_cups_per_order'
+  | 'net_profit'
+  | 'unique_customers'
+  | 'returned_customers_30d'
+  | 'returned_customers_30d_rate'
+  | 'writeoffs_sum'
+  | 'taro_cups'
+  | 'mango_marakuya_cups'
+  | 'combos'
+  | 'promo_taro_20_orders'
+  | 'promo_taro_20_customers'
+  | 'promo_taro_20_customers_with_3_plus_orders';
+
+export type plan_metric_format = 'rub' | 'number' | 'percent';
+
+export type plan_metric_target = {
+  id: plan_metric_id;
+  label: string;
+  value: number;
+  format: plan_metric_format;
+  lowerIsBetter?: boolean;
+};
+
+export type plan_fantasy = {
+  mode: 'model' | 'manual';
+  traffic: number;
+  conversionPct: number;
+  avgCheck: number;
+  avgCupsPerOrder: number;
+  cogsPct: number;
+  rent: number;
+  payroll: number;
+  otherFixed: number;
+  marketing: number;
+  equipment: number;
+  writeoffs: number;
+  taxPct: number;
+  uniqueCustomers: number;
+  returnedCustomers30d: number;
+  taroCups: number;
+  mangoMarakuyaCups: number;
+  combos: number;
+  promoTaro20Orders: number;
+  promoTaro20Customers: number;
+  promoTaro20CustomersWith3PlusOrders: number;
+};
+
+export type approved_business_plan = {
+  id: string;
+  month: string;
+  spotId?: string;
+  title: string;
+  source: 'model' | 'manual';
+  createdAt: string;
+  metrics: plan_metric_target[];
+};
+
 export const DEFAULT_REINVEST_SPLIT: plan_reinvest_split = {
   marketing: 40,
   equipment: 25,
@@ -62,6 +124,34 @@ export function default_business_plan(): business_plan {
     assumedCupsPerDay: 0,
   };
 }
+
+export function default_plan_fantasy(): plan_fantasy {
+  return {
+    mode: 'model',
+    traffic: 0,
+    conversionPct: 0,
+    avgCheck: 0,
+    avgCupsPerOrder: 1,
+    cogsPct: 30,
+    rent: 0,
+    payroll: 0,
+    otherFixed: 0,
+    marketing: 0,
+    equipment: 0,
+    writeoffs: 0,
+    taxPct: 0,
+    uniqueCustomers: 0,
+    returnedCustomers30d: 0,
+    taroCups: 0,
+    mangoMarakuyaCups: 0,
+    combos: 0,
+    promoTaro20Orders: 0,
+    promoTaro20Customers: 0,
+    promoTaro20CustomersWith3PlusOrders: 0,
+  };
+}
+
+export const DEFAULT_PLAN_KPIS: plan_metric_id[] = ['revenue', 'orders', 'cups', 'avg_check', 'net_profit'];
 
 /** id категории склада (сырьё / упаковка / свои) */
 export type material_category = string;
@@ -586,6 +676,12 @@ export type finance_state = {
   customTaxes?: custom_tax_line[];
   /** цель чистой и стратегия роста (вкладка «план») */
   businessPlan?: business_plan;
+  /** черновик сценария для вкладки «план»: ручная фантазия или модель */
+  planFantasy?: plan_fantasy;
+  /** утверждённые планы по месяцам и точкам */
+  approvedPlans?: approved_business_plan[];
+  /** метрики, которые нужно держать в верхних KPI дашборда */
+  planKpis?: plan_metric_id[];
 }
 
 export type tax_regime = 'ausn_income' | 'ausn_profit' | 'usn_income' | 'usn_profit' | 'patent' | 'custom';
@@ -1743,6 +1839,9 @@ export function default_finance_state(): finance_state {
     insuranceRate: 0,
     injuryMonthly: AUSN_INJURY_MONTHLY,
     businessPlan: default_business_plan(),
+    planFantasy: default_plan_fantasy(),
+    approvedPlans: [],
+    planKpis: [...DEFAULT_PLAN_KPIS],
   };
 }
 
@@ -2536,6 +2635,9 @@ export function normalize_finance_state(raw: unknown): finance_state {
       return lines.length ? lines : undefined;
     })(),
     businessPlan: normalize_business_plan((v as { businessPlan?: unknown }).businessPlan),
+    planFantasy: normalize_plan_fantasy((v as { planFantasy?: unknown }).planFantasy),
+    approvedPlans: normalize_approved_plans((v as { approvedPlans?: unknown }).approvedPlans),
+    planKpis: normalize_plan_kpis((v as { planKpis?: unknown }).planKpis),
     prepStations: Array.isArray((v as { prepStations?: unknown }).prepStations)
       ? ((v as { prepStations?: unknown }).prepStations as finance_state['prepStations'])
       : undefined,
@@ -2599,6 +2701,121 @@ export function normalize_business_plan(raw: unknown): business_plan {
     mixTiltPct: clamp_pct(num(o.mixTiltPct, def.mixTiltPct), 15),
     assumedCupsPerDay: Math.max(0, Math.min(500, Math.round(num(o.assumedCupsPerDay)))),
   };
+}
+
+function normalize_plan_metric_id(raw: unknown): plan_metric_id | null {
+  const id = String(raw || '');
+  return (
+    [
+      'revenue',
+      'orders',
+      'cups',
+      'avg_check',
+      'avg_cups_per_order',
+      'net_profit',
+      'unique_customers',
+      'returned_customers_30d',
+      'returned_customers_30d_rate',
+      'writeoffs_sum',
+      'taro_cups',
+      'mango_marakuya_cups',
+      'combos',
+      'promo_taro_20_orders',
+      'promo_taro_20_customers',
+      'promo_taro_20_customers_with_3_plus_orders',
+    ] as plan_metric_id[]
+  ).includes(id as plan_metric_id)
+    ? (id as plan_metric_id)
+    : null;
+}
+
+function normalize_plan_metric_format(raw: unknown): plan_metric_format {
+  const format = String(raw || '');
+  return format === 'number' || format === 'percent' ? format : 'rub';
+}
+
+export function normalize_plan_fantasy(raw: unknown): plan_fantasy {
+  const def = default_plan_fantasy();
+  if (!raw || typeof raw !== 'object') return def;
+  const o = raw as Partial<plan_fantasy>;
+  return {
+    mode: o.mode === 'manual' ? 'manual' : 'model',
+    traffic: Math.max(0, Math.round(num(o.traffic))),
+    conversionPct: clamp_pct(num(o.conversionPct), 100),
+    avgCheck: Math.max(0, Math.round(num(o.avgCheck))),
+    avgCupsPerOrder: Math.max(0, Math.round(num(o.avgCupsPerOrder, def.avgCupsPerOrder) * 10) / 10),
+    cogsPct: clamp_pct(num(o.cogsPct, def.cogsPct), 100),
+    rent: Math.max(0, Math.round(num(o.rent))),
+    payroll: Math.max(0, Math.round(num(o.payroll))),
+    otherFixed: Math.max(0, Math.round(num(o.otherFixed))),
+    marketing: Math.max(0, Math.round(num(o.marketing))),
+    equipment: Math.max(0, Math.round(num(o.equipment))),
+    writeoffs: Math.max(0, Math.round(num(o.writeoffs))),
+    taxPct: clamp_pct(num(o.taxPct), 100),
+    uniqueCustomers: Math.max(0, Math.round(num(o.uniqueCustomers))),
+    returnedCustomers30d: Math.max(0, Math.round(num(o.returnedCustomers30d))),
+    taroCups: Math.max(0, Math.round(num(o.taroCups))),
+    mangoMarakuyaCups: Math.max(0, Math.round(num(o.mangoMarakuyaCups))),
+    combos: Math.max(0, Math.round(num(o.combos))),
+    promoTaro20Orders: Math.max(0, Math.round(num(o.promoTaro20Orders))),
+    promoTaro20Customers: Math.max(0, Math.round(num(o.promoTaro20Customers))),
+    promoTaro20CustomersWith3PlusOrders: Math.max(0, Math.round(num(o.promoTaro20CustomersWith3PlusOrders))),
+  };
+}
+
+function normalize_plan_metric_targets(raw: unknown): plan_metric_target[] {
+  if (!Array.isArray(raw)) return [];
+  const out: plan_metric_target[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const o = item as Partial<plan_metric_target>;
+    const id = normalize_plan_metric_id(o.id);
+    if (!id) continue;
+    out.push({
+      id,
+      label: String(o.label || id).trim() || id,
+      value: Math.round(num(o.value)),
+      format: normalize_plan_metric_format(o.format),
+      lowerIsBetter: o.lowerIsBetter === true ? true : undefined,
+    });
+  }
+  return out;
+}
+
+export function normalize_approved_plans(raw: unknown): approved_business_plan[] {
+  if (!Array.isArray(raw)) return [];
+  const out: approved_business_plan[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const o = item as Partial<approved_business_plan>;
+    const month = /^\d{4}-\d{2}$/.test(String(o.month || '')) ? String(o.month) : current_month_id();
+    const source = o.source === 'manual' ? 'manual' : 'model';
+    const metrics = normalize_plan_metric_targets(o.metrics);
+    if (!metrics.length) continue;
+    out.push({
+      id: String(o.id || new_id('approved_plan')),
+      month,
+      spotId: String(o.spotId || '').trim() || undefined,
+      title: String(o.title || 'план').trim() || 'план',
+      source,
+      createdAt: String(o.createdAt || '').trim() || new Date().toISOString(),
+      metrics,
+    });
+  }
+  return out;
+}
+
+export function normalize_plan_kpis(raw: unknown): plan_metric_id[] {
+  if (!Array.isArray(raw)) return [...DEFAULT_PLAN_KPIS];
+  const seen = new Set<plan_metric_id>();
+  const out: plan_metric_id[] = [];
+  for (const item of raw) {
+    const id = normalize_plan_metric_id(item);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out.length ? out : [...DEFAULT_PLAN_KPIS];
 }
 
 /* ------------------------------------------------------------------ */
