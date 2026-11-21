@@ -5054,7 +5054,7 @@ export type stock_shortage = {
   lines?: { index: number; need: number }[];
 };
 
-function prep_guard_material_ids(state: finance_state): Set<string> {
+export function prep_guard_material_ids(state: finance_state): Set<string> {
   const ids = new Set<string>(PREP_GUARD_MATERIAL_IDS);
   for (const s of state.prepStations ?? []) {
     if (s.dryMaterialId) ids.add(s.dryMaterialId);

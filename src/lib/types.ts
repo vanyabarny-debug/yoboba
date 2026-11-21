@@ -210,6 +210,8 @@ export type order = {
   order_day?: string | null;
   /** точка продажи (смена кассы / самовывоз) */
   spot_id?: string | null;
+  /** предупреждения кассиру: заказ из магазина при пустой кастрюле и т.п. */
+  prep_alerts?: string[];
 };
 
 export type seller = {

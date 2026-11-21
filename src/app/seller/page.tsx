@@ -605,6 +605,29 @@ export default function SellerBoard() {
         empty_board_streak.current = 0;
       }
 
+      if (list.length) {
+        try {
+          const ids = list.map((o) => o.id).filter(Boolean).slice(0, 80);
+          if (ids.some((id) => !list.find((o) => o.id === id)?.prep_alerts?.length)) {
+            const alert_res = await fetch(
+              `/api/seller/prep-alerts?ids=${encodeURIComponent(ids.join(','))}`,
+              { credentials: 'same-origin' }
+            );
+            if (alert_res.ok) {
+              const body = (await alert_res.json()) as { alerts?: Record<string, string[]> };
+              const alerts = body.alerts || {};
+              list = list.map((o) =>
+                alerts[o.id]?.length ? { ...o, prep_alerts: alerts[o.id] } : o
+              );
+            }
+          }
+        } catch {
+          /* offline */
+        }
+      }
+
+      if (gen !== load_gen.current) return;
+
       schedule_ref.current = lines;
       set_schedule_lines(lines);
       set_orders((prev) => {

@@ -317,6 +317,29 @@ export default function OrderPrepCard({
         color: tint.fg,
       })}
 
+      {o.prep_alerts?.length && mode !== 'done' ? (
+        <div
+          className="relative z-[5] shrink-0 border-b px-2.5 py-1.5 text-left text-[10px] font-semibold leading-snug"
+          style={{ backgroundColor: '#fff7ed', color: '#9a3412', borderColor: '#fdba74' }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {o.prep_alerts.map((msg) => (
+            <p key={msg} className="mt-0.5 first:mt-0">
+              {msg}
+            </p>
+          ))}
+          {phone ? (
+            <a
+              href={`tel:${phone}`}
+              className="mt-1 inline-block underline"
+              onClick={(e) => e.stopPropagation()}
+            >
+              позвонить {format_phone_display(phone)}
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+
       {show_info ? (
         <div
           className="absolute inset-0 z-10 flex flex-col overflow-hidden px-3 py-3 pt-9 text-left backdrop-blur-[2px]"
@@ -342,6 +365,13 @@ export default function OrderPrepCard({
                   : 'оплачен'
                 : 'не оплачен'}
             </p>
+            {o.prep_alerts?.length ? (
+              <div className="mt-2 space-y-1 rounded-lg bg-orange-50 px-2 py-1.5 text-[10px] font-semibold leading-snug text-orange-900">
+                {o.prep_alerts.map((msg) => (
+                  <p key={msg}>{msg}</p>
+                ))}
+              </div>
+            ) : null}
             <ul className="mt-2.5 space-y-1">
               {drinks.map((d) => {
                 const st = prep[d.key];

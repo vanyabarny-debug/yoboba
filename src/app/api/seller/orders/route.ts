@@ -782,7 +782,8 @@ export async function POST(request: Request) {
         }
       }
 
-      void record_order_stock({
+      // ждать списание: иначе удаление заказа раньше записи оставляет «хвост» на складе
+      await record_order_stock({
         orderId: String((data as { id?: string }).id || ''),
         items,
         kind: staff ? 'staff' : 'sale',
@@ -864,7 +865,7 @@ export async function POST(request: Request) {
     if (typeof earned.bonus_balance === 'number') bonus_balance = earned.bonus_balance;
   }
 
-  void record_order_stock({
+  await record_order_stock({
     orderId: order.id,
     items,
     kind: staff ? 'staff' : 'sale',
@@ -909,6 +910,8 @@ export async function PATCH(request: Request) {
     }
     if (patch.status === 'cancelled') {
       await release_order_stock(id);
+      const { clear_order_prep_alert } = await import('@/lib/order-prep-alerts-server');
+      await clear_order_prep_alert(id).catch(() => {});
     }
 
     let bonus_earned = 0;
@@ -1010,6 +1013,8 @@ export async function PATCH(request: Request) {
   }
   if (patch.status === 'cancelled') {
     await release_order_stock(id);
+    const { clear_order_prep_alert } = await import('@/lib/order-prep-alerts-server');
+    await clear_order_prep_alert(id).catch(() => {});
   }
 
   if (patch.status && data) {

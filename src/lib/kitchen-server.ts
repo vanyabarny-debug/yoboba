@@ -1,11 +1,19 @@
 import { default_menu_items } from '@/lib/menu-store';
 import { get_demo_orders } from '@/lib/demo-orders-server';
 import { orders_revision } from '@/lib/order-revision';
+import { get_order_prep_alerts } from '@/lib/order-prep-alerts-server';
 import { is_supabase_configured } from '@/lib/supabase/config';
 import { create_service_client } from '@/lib/supabase/service';
 import { read_published_menu } from '@/lib/menu-catalog-server';
 import { DEFAULT_PREP_MINUTES } from '@/lib/kitchen-queue';
 import type { menu_item, order } from '@/lib/types';
+
+async function with_prep_alerts(rows: order[]): Promise<order[]> {
+  if (!rows.length) return rows;
+  const alerts = await get_order_prep_alerts(rows.map((o) => o.id));
+  if (!Object.keys(alerts).length) return rows;
+  return rows.map((o) => (alerts[o.id]?.length ? { ...o, prep_alerts: alerts[o.id] } : o));
+}
 
 let menu_map_cache: { at: number; map: Map<string, menu_item> } | null = null;
 let active_cache: { rev: string; rows: order[] } | null = null;
@@ -93,8 +101,9 @@ export async function load_active_orders(): Promise<order[]> {
   }
 
   // для кухни — по времени выдачи; доска бариста пересортирует «новые сверху»
-  return merged.sort(
+  const sorted = merged.sort(
     (a, b) => new Date(a.pickup_time).getTime() - new Date(b.pickup_time).getTime()
   );
+  return with_prep_alerts(sorted);
 }
 

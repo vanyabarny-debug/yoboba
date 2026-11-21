@@ -15,7 +15,14 @@ import { parse_combo_order_fields } from '@/lib/combo';
 import type { order_item } from '@/lib/types';
 import { student_line_price } from '@/lib/student-discount';
 import { read_student_status } from '@/lib/student-server';
-import { assert_order_stock, record_order_stock } from '@/lib/finance/order-stock';
+import {
+  assert_order_stock,
+  format_prep_cashier_alerts,
+  record_order_stock,
+} from '@/lib/finance/order-stock';
+import { bind_spot } from '@/lib/finance/model';
+import { read_finance_state } from '@/lib/finance/finance-server';
+import { save_order_prep_alert } from '@/lib/order-prep-alerts-server';
 
 export async function GET() {
   const supabase = await create_server_client();
@@ -159,13 +166,19 @@ export async function POST(request: Request) {
   let final_payment = payment_type;
   let is_paid = false;
 
-  const stock_ok = await assert_order_stock({ items: priced_items, spotId: spot_id });
+  // магазин: без сваренной тапиоки/чая заказ всё равно принимаем — кассиру уйдёт предупреждение
+  const stock_ok = await assert_order_stock({
+    items: priced_items,
+    spotId: spot_id,
+    mode: 'soft_prep',
+  });
   if (!stock_ok.ok) {
     return NextResponse.json(
       { error: stock_ok.error, shortages: stock_ok.shortages },
       { status: 409 }
     );
   }
+  const prep_warnings = stock_ok.prep_warnings;
 
   // если после списания заказ не создался — возвращаем баллы
   const refund_redeemed = async (why: string) => {
@@ -286,12 +299,24 @@ export async function POST(request: Request) {
     );
   }
 
+  const order_id = String((data as { id?: string }).id || '');
   await record_order_stock({
-    orderId: String((data as { id?: string }).id || ''),
+    orderId: order_id,
     items: priced_items,
     kind: 'sale',
     spotId: spot_id,
+    mode: 'soft_prep',
   });
+
+  if (prep_warnings.length && order_id) {
+    try {
+      const view = bind_spot(await read_finance_state(), spot_id);
+      const messages = format_prep_cashier_alerts(view, prep_warnings);
+      if (messages.length) await save_order_prep_alert(order_id, messages);
+    } catch (e) {
+      console.error('prep_alert', e instanceof Error ? e.message : e);
+    }
+  }
 
   await supabase.from('cart_items').delete().eq('user_id', user.id);
 

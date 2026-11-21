@@ -13,6 +13,7 @@ import { normalize_order_item_fields } from '@/lib/order-item-name';
 import { format_order_number } from '@/lib/order-number';
 import { record_order_audit } from '@/lib/order-audit-server';
 import { forget_order_activity } from '@/lib/prep-stats-server';
+import { clear_order_prep_alert } from '@/lib/order-prep-alerts-server';
 import { clear_order_prep } from '@/lib/seller-prep-server';
 import { is_supabase_configured } from '@/lib/supabase/config';
 import { create_service_client } from '@/lib/supabase/service';
@@ -241,6 +242,7 @@ export async function delete_order(input: {
   if (!existing) return { ok: false, error: 'заказ не найден', status: 404 };
 
   await release_order_stock(input.id);
+  await clear_order_prep_alert(input.id).catch(() => {});
 
   if (input.id.startsWith('demo-order')) {
     const removed = await delete_demo_order(input.id);
