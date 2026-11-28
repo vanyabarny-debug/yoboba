@@ -96,38 +96,53 @@ export function useFinance(): finance_bundle {
   const latest_ref = useRef<finance_state | null>(null);
   /** finance_stamp состояния, которое видит вкладка: сервер не затрёт то, что появилось позже */
   const base_ref = useRef<number | null>(null);
-  const persist_ref = useRef<() => Promise<void>>(async () => {});
+  const persist_ref = useRef<() => Promise<boolean>>(async () => false);
   const adopt_ref = useRef<(body: finance_body, repair: boolean) => void>(() => {});
+  const chain_ref = useRef(Promise.resolve());
+  const inflight_ref = useRef(false);
 
-  const persist = useCallback(async () => {
-    const s = latest_ref.current;
-    if (!s || !dirty_ref.current) return;
-    dirty_ref.current = false;
-    set_save_status('saving');
-    try {
-      const res = await fetch('/api/admin/finance', {
-        method: 'PUT',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ state: s, base: base_ref.current }),
-      });
-      if (!res.ok) throw new Error('save failed');
-      const out = (await res.json().catch(() => ({}))) as { merged?: number; stamp?: number };
-      if (!dirty_ref.current) clear_pending();
-      set_save_status(dirty_ref.current ? 'dirty' : 'saved');
-      if ((out.merged ?? 0) > 0) {
-        // в базе были чужие свежие записи — подтягиваем их, чтобы следующее сохранение их видело
-        if (!dirty_ref.current) {
-          const fresh = await fetch('/api/admin/finance', { credentials: 'same-origin' });
-          if (fresh.ok && !dirty_ref.current) adopt_ref.current((await fresh.json()) as finance_body, false);
+  const persist = useCallback((): Promise<boolean> => {
+    const run = async () => {
+      const s = latest_ref.current;
+      if (!s || !dirty_ref.current) return true;
+      dirty_ref.current = false;
+      inflight_ref.current = true;
+      set_save_status('saving');
+      try {
+        const res = await fetch('/api/admin/finance', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ state: s, base: base_ref.current }),
+        });
+        if (!res.ok) throw new Error('save failed');
+        const out = (await res.json().catch(() => ({}))) as { merged?: number; stamp?: number };
+        if (!dirty_ref.current) clear_pending();
+        set_save_status(dirty_ref.current ? 'dirty' : 'saved');
+        if ((out.merged ?? 0) > 0) {
+          // в базе были чужие свежие записи — подтягиваем их, чтобы следующее сохранение их видело
+          if (!dirty_ref.current) {
+            const fresh = await fetch('/api/admin/finance', { credentials: 'same-origin' });
+            if (fresh.ok && !dirty_ref.current) adopt_ref.current((await fresh.json()) as finance_body, false);
+          }
+        } else if (typeof out.stamp === 'number' && out.stamp > 0) {
+          base_ref.current = out.stamp;
         }
-      } else if (typeof out.stamp === 'number' && out.stamp > 0) {
-        base_ref.current = out.stamp;
+        return true;
+      } catch {
+        dirty_ref.current = true;
+        set_save_status('error');
+        return false;
+      } finally {
+        inflight_ref.current = false;
       }
-    } catch {
-      dirty_ref.current = true;
-      set_save_status('error');
-    }
+    };
+    const job = chain_ref.current.then(run, run);
+    chain_ref.current = job.then(
+      () => {},
+      () => {}
+    );
+    return job;
   }, []);
   useLayoutEffect(() => {
     persist_ref.current = persist;
@@ -179,7 +194,12 @@ export function useFinance(): finance_bundle {
 
   const flush = useCallback(async () => {
     if (timer_ref.current) clearTimeout(timer_ref.current);
-    await persist_ref.current();
+    for (let i = 0; i < 3; i++) {
+      const ok = await persist_ref.current();
+      if (!ok) throw new Error('не сохранилось');
+      if (!dirty_ref.current) return;
+    }
+    if (dirty_ref.current) throw new Error('не сохранилось');
   }, []);
 
   useEffect(() => {
@@ -236,17 +256,22 @@ export function useFinance(): finance_bundle {
   );
 
   useEffect(() => {
-    const on_hide = () => {
+    const keep = () => {
       const current = latest_ref.current;
-      if (!current || !dirty_ref.current) return;
+      if (!current) return;
+      if (!dirty_ref.current && !inflight_ref.current) return;
       stash_pending(current, base_ref.current);
-      void persist();
+      if (dirty_ref.current) void persist();
     };
-    window.addEventListener('pagehide', on_hide);
-    document.addEventListener('visibilitychange', on_hide);
+    const on_visibility = () => {
+      if (document.visibilityState === 'visible') return;
+      keep();
+    };
+    window.addEventListener('pagehide', keep);
+    document.addEventListener('visibilitychange', on_visibility);
     return () => {
-      window.removeEventListener('pagehide', on_hide);
-      document.removeEventListener('visibilitychange', on_hide);
+      window.removeEventListener('pagehide', keep);
+      document.removeEventListener('visibilitychange', on_visibility);
     };
   }, [persist]);
 

@@ -25,6 +25,7 @@ export default function PrepRecipeCard({
   drinks = 0,
   swaps = [],
   on_swap,
+  on_save,
 }: {
   recipe: prep_recipe;
   materials: material[];
@@ -39,9 +40,12 @@ export default function PrepRecipeCard({
   /** сырьё, которое стоит в напитках: можно разом заменить на заготовку */
   swaps?: { id: string; name: string; drinks: number }[];
   on_swap?: (material_id: string) => void;
+  on_save?: () => Promise<void>;
 }) {
   const [adding, set_adding] = useState('');
   const [swap_id, set_swap_id] = useState('');
+  const [saving, set_saving] = useState(false);
+  const [saved, set_saved] = useState('');
   const options = materials
     .filter((m) => m.name.trim() && !m.id.startsWith('batch_'))
     .slice()
@@ -54,7 +58,22 @@ export default function PrepRecipeCard({
   const per_gram = yield_g > 0 ? batch_cost / yield_g : 0;
 
   function patch(next: Partial<prep_recipe>) {
+    set_saved('');
     on_change({ ...recipe, ...next });
+  }
+
+  async function save() {
+    if (!on_save || saving) return;
+    set_saving(true);
+    set_saved('');
+    try {
+      await on_save();
+      set_saved('сохранено');
+    } catch {
+      set_saved('не сохранилось');
+    } finally {
+      set_saving(false);
+    }
   }
 
   function set_ingredient(id: string, qty: number) {
@@ -218,6 +237,19 @@ export default function PrepRecipeCard({
                 </button>
               </div>
             ) : null}
+          </div>
+          <div className="mt-4 flex items-center justify-end gap-3">
+            {saved ? (
+              <p className={`text-sm ${saved === 'сохранено' ? 'text-emerald-700' : 'text-red-600'}`}>{saved}</p>
+            ) : null}
+            <button
+              type="button"
+              disabled={saving || !on_save}
+              onClick={() => void save()}
+              className="rounded-xl bg-neutral-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {saving ? 'сохраняю…' : 'сохранить'}
+            </button>
           </div>
         </div>
       ) : null}

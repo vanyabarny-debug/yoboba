@@ -1299,7 +1299,7 @@ export const default_materials: material[] = [
   { id: 'conc_pineapple', name: 'концентрат ананаса', category: 'conc', unit: 'L', costPerUnit: 480, minStock: 1000 },
   { id: 'puree_strawberry', name: 'пюре клубника', category: 'conc', unit: 'kg', costPerUnit: 550, minStock: 1000 },
   { id: 'puree_mango', name: 'пюре манго', category: 'conc', unit: 'kg', costPerUnit: 550, minStock: 1000 },
-  { id: 'pumpkin_puree', name: 'пюре тыквы', category: 'conc', unit: 'kg', costPerUnit: 420, minStock: 1000 },
+  { id: 'mat_mvp3tx9c_lzy9o', name: 'концентрат тыквы', category: 'conc', unit: 'kg', costPerUnit: 666, minStock: 1000 },
   { id: 'honey', name: 'мёд', category: 'syrups', unit: 'kg', costPerUnit: 500, minStock: 500 },
   { id: 'rose_water', name: 'розовая вода', category: 'liquids', unit: 'L', costPerUnit: 900, minStock: 200 },
   { id: 'menthol', name: 'экстракт ментола', category: 'conc', unit: 'ml', costPerUnit: 8 },
@@ -1485,7 +1485,7 @@ export const default_tech_cards: tech_card[] = [
     cold: false,
     hot: true,
     sizes: sizes_500_650({
-      pumpkin_puree: 50,
+      mat_mvp3tx9c_lzy9o: 50,
       milk: 310,
       tapioca: 50,
       cheese_foam: 50,

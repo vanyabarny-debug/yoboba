@@ -852,7 +852,7 @@ function RemainderInvoiceModal({
   );
 }
 
-export default function InventorySection({ state: full, set_state: set_full, save_status = 'idle' }: section_props) {
+export default function InventorySection({ state: full, set_state: set_full, save_status = 'idle', flush }: section_props) {
   const admin = useAdminSpot();
   const spot_id = admin.spot_id || admin.spot_options[0]?.id || LEGACY_SPOT_ID;
   const spot_label = admin.spot_options.find((s) => s.id === spot_id)?.label || 'эта точка';
@@ -2102,6 +2102,10 @@ export default function InventorySection({ state: full, set_state: set_full, sav
                     on_swap={(material_id) =>
                       set_state((prev) => swap_material_for_prep(prev, material_id, recipe.id))
                     }
+                    on_save={async () => {
+                      if (!flush) throw new Error('не сохранилось');
+                      await flush();
+                    }}
                   />
                 </li>
               );
