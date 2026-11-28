@@ -18,6 +18,7 @@ import {
 import {
   break_even_revenue,
   compute_month_tax,
+  DEFAULT_PLAN_KPIS,
   days_in_month,
   each_day,
   format_period,
@@ -40,6 +41,8 @@ import {
   custom_taxes_of,
   tax_label,
   tax_regime_of,
+  type plan_metric_id,
+  type plan_metric_target,
   type month_summary,
   type payroll_kind,
   type payroll_line,
@@ -66,14 +69,52 @@ import {
   MenuSelect,
   NumInput,
   RentabilityCard,
+  btn_secondary,
   cell_input_class,
   field_class,
   type business_tone,
 } from '@/components/admin/finance/ui';
+import { download_csv, to_csv } from '@/lib/csv-export';
+import {
+  format_plan_metric,
+  month_plan_ratio,
+  resolve_approved_plan,
+  scale_plan_metrics,
+} from '@/lib/finance/plan-tracking';
 
 const PIE_COLORS = ['#FF6B6B', '#20181B', '#F4A261', '#2A9D8F', '#E9C46A', '#7C6FF7', '#9CA3AF'];
 
 type day_row = { day: string; revenue: number; orders: number; cups?: number };
+
+type analytics_flavor_row = {
+  key: string;
+  name: string;
+  cups: number;
+  revenue: number;
+};
+
+type analytics_snapshot = {
+  avg_check: number;
+  avg_cups_per_order: number;
+  unique_customers: number;
+  returned_customers_30d: number;
+  returned_customers_30d_rate: number | null;
+  flavors: analytics_flavor_row[];
+  highlights: {
+    taro: number;
+    mango_marakuya: number;
+    combos: number;
+  };
+  promo_taro_20: {
+    orders: number;
+    customers: number;
+    customers_with_3_plus_orders: number;
+  };
+  writeoffs: {
+    sum: number;
+    count: number;
+  };
+};
 
 type fact_response = {
   month: string;
@@ -105,6 +146,7 @@ type fact_response = {
     paid_orders: number;
     identified_orders: number;
   };
+  analytics?: analytics_snapshot | null;
 };
 
 function sales_qs(params: Record<string, string | undefined>) {
@@ -301,6 +343,202 @@ function MetricCard({
 
 function rub_or_dash(n: number | null | undefined) {
   return n != null ? `${Math.round(n).toLocaleString('ru-RU')} ₽` : '—';
+}
+
+function one_decimal(n: number | null | undefined) {
+  return n != null ? n.toLocaleString('ru-RU', { maximumFractionDigits: 1, minimumFractionDigits: 0 }) : '—';
+}
+
+function build_analyst_report(params: {
+  fact: fact_response;
+  period: string;
+  from: string;
+  to: string;
+}): { text: string; csv: string } | null {
+  const analytics = params.fact.analytics;
+  if (!analytics) return null;
+  const top_flavors = analytics.flavors.slice(0, 10);
+  const lines = [
+    `Период: ${params.period} (${ru_day(params.from)}-${ru_day(params.to)})`,
+    `Точка: ${params.fact.spot_label || 'все точки'}`,
+    `Заказы: ${params.fact.orders}`,
+    `Стаканы: ${params.fact.cups ?? 0}`,
+    `Выручка: ${format_rub(params.fact.revenue)}`,
+    `Средний чек: ${format_rub(analytics.avg_check)}`,
+    `Среднее стаканов в заказе: ${one_decimal(analytics.avg_cups_per_order)}`,
+    `Уникальные клиенты: ${analytics.unique_customers}`,
+    `Вернувшиеся за 30 дней: ${analytics.returned_customers_30d}${
+      analytics.returned_customers_30d_rate != null ? ` (${analytics.returned_customers_30d_rate}%)` : ''
+    }`,
+    `Таро: ${analytics.highlights.taro}`,
+    `Манго-маракуйя: ${analytics.highlights.mango_marakuya}`,
+    `Комбо: ${analytics.highlights.combos}`,
+    `Списания: ${format_rub(analytics.writeoffs.sum)}${analytics.writeoffs.count ? ` (${analytics.writeoffs.count} шт.)` : ''}`,
+    `Таро -20% по факту скидки: ${analytics.promo_taro_20.orders} заказов, ${analytics.promo_taro_20.customers} клиентов, ${analytics.promo_taro_20.customers_with_3_plus_orders} уже на 3+ заказах`,
+    `Топ вкусов: ${top_flavors.length ? top_flavors.map((row) => `${row.name} - ${row.cups}`).join(', ') : 'нет данных'}`,
+  ];
+  const csv_rows: Record<string, string | number | null>[] = [
+    { block: 'сводка', metric: 'период', value: `${params.period} (${params.from}..${params.to})` },
+    { block: 'сводка', metric: 'точка', value: params.fact.spot_label || 'все точки' },
+    { block: 'сводка', metric: 'заказы', value: params.fact.orders },
+    { block: 'сводка', metric: 'стаканы', value: params.fact.cups ?? 0 },
+    { block: 'сводка', metric: 'выручка', value: params.fact.revenue },
+    { block: 'сводка', metric: 'средний чек', value: analytics.avg_check },
+    { block: 'сводка', metric: 'среднее стаканов в заказе', value: analytics.avg_cups_per_order },
+    { block: 'клиенты', metric: 'уникальные', value: analytics.unique_customers },
+    { block: 'клиенты', metric: 'вернувшиеся за 30 дней', value: analytics.returned_customers_30d },
+    { block: 'клиенты', metric: 'вернувшиеся за 30 дней, %', value: analytics.returned_customers_30d_rate },
+    { block: 'хиты', metric: 'таро', value: analytics.highlights.taro },
+    { block: 'хиты', metric: 'манго-маракуйя', value: analytics.highlights.mango_marakuya },
+    { block: 'хиты', metric: 'комбо', value: analytics.highlights.combos },
+    { block: 'списания', metric: 'сумма', value: analytics.writeoffs.sum },
+    { block: 'списания', metric: 'кол-во', value: analytics.writeoffs.count },
+    { block: 'акция таро -20%', metric: 'заказы', value: analytics.promo_taro_20.orders },
+    { block: 'акция таро -20%', metric: 'клиенты', value: analytics.promo_taro_20.customers },
+    {
+      block: 'акция таро -20%',
+      metric: 'клиенты с 3+ заказами',
+      value: analytics.promo_taro_20.customers_with_3_plus_orders,
+    },
+    ...top_flavors.map((row) => ({
+      block: 'вкусы',
+      metric: row.name,
+      value: row.cups,
+    })),
+  ];
+  return {
+    text: lines.join('\n'),
+    csv: to_csv(csv_rows, [
+      { key: 'block', label: 'Блок' },
+      { key: 'metric', label: 'Метрика' },
+      { key: 'value', label: 'Значение' },
+    ]),
+  };
+}
+
+function AnalystReportCard({
+  fact,
+  period,
+  from,
+  to,
+}: {
+  fact: fact_response | null;
+  period: string;
+  from: string;
+  to: string;
+}) {
+  const [copy_state, set_copy_state] = useState<'idle' | 'done' | 'error'>('idle');
+  const report = useMemo(() => (fact ? build_analyst_report({ fact, period, from, to }) : null), [fact, period, from, to]);
+  const analytics = fact?.analytics;
+
+  async function copy_report() {
+    if (!report) return;
+    try {
+      await navigator.clipboard.writeText(report.text);
+      set_copy_state('done');
+      window.setTimeout(() => set_copy_state('idle'), 1600);
+    } catch {
+      set_copy_state('error');
+      window.setTimeout(() => set_copy_state('idle'), 1600);
+    }
+  }
+
+  function export_report() {
+    if (!report) return;
+    download_csv(`analytics-${from}-${to}.csv`, report.csv);
+  }
+
+  return (
+    <Card
+      title="отчёт аналитику"
+      hint={`готовая сводка за ${period}`}
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={btn_secondary} onClick={copy_report} disabled={!report}>
+            {copy_state === 'done' ? 'скопировано' : copy_state === 'error' ? 'не вышло' : 'скопировать'}
+          </button>
+          <button type="button" className={btn_secondary} onClick={export_report} disabled={!report}>
+            csv
+          </button>
+        </div>
+      }
+    >
+      {fact && analytics ? (
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <MetricCard
+              title="деньги"
+              what="выручка, заказы и средний чек за выбранный период"
+              why="это базовая картина дня или диапазона, которую аналитик сравнивает с акциями и трафиком"
+              value={format_rub(fact.revenue)}
+              sub={`${fact.orders} заказов · ср. чек ${format_rub(analytics.avg_check)}`}
+            />
+            <MetricCard
+              title="стаканы"
+              what="сколько напитков реально продали, включая разложенные комбо"
+              why="так видно, что растёт: чек, трафик или просто среднее число напитков в заказе"
+              value={`${fact.cups ?? 0}`}
+              sub={`ср. ${one_decimal(analytics.avg_cups_per_order)} стакана в заказе`}
+            />
+            <MetricCard
+              title="клиенты"
+              what="сколько людей купили за период и сколько из них уже возвращались в течение 30 дней"
+              why="это быстрый индикатор, держит ли точка людей, а не только случайный трафик"
+              value={`${analytics.unique_customers}`}
+              sub={`вернувшихся ${analytics.returned_customers_30d}${analytics.returned_customers_30d_rate != null ? ` · ${analytics.returned_customers_30d_rate}%` : ''}`}
+            />
+            <MetricCard
+              title="списания"
+              what="сколько сырья потеряли по явным списаниям за выбранный период"
+              why="помогает видеть, где рост продаж съедается потерями продукта"
+              value={format_rub(analytics.writeoffs.sum)}
+              sub={analytics.writeoffs.count ? `${analytics.writeoffs.count} движений списания` : 'списаний нет'}
+            />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-[1.3fr_0.7fr]">
+            <div>
+              <p className="text-[12px] font-semibold uppercase tracking-wide text-neutral-400">топ вкусов</p>
+              {analytics.flavors.length ? (
+                <ul className="mt-2 divide-y divide-neutral-100">
+                  {analytics.flavors.slice(0, 8).map((row) => (
+                    <li key={row.key} className="flex items-baseline justify-between gap-3 py-2 text-sm">
+                      <span className="truncate text-neutral-800">{row.name}</span>
+                      <span className="shrink-0 tabular-nums text-neutral-600">{row.cups} ст.</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-sm text-neutral-400">за период нет продаж по вкусам</p>
+              )}
+            </div>
+            <div className="space-y-3">
+              <div className="rounded-2xl bg-neutral-50 p-3">
+                <p className="text-[12px] font-semibold uppercase tracking-wide text-neutral-400">хиты</p>
+                <ul className="mt-2 space-y-2 text-sm text-neutral-700">
+                  <li>таро: {analytics.highlights.taro}</li>
+                  <li>манго-маракуйя: {analytics.highlights.mango_marakuya}</li>
+                  <li>комбо: {analytics.highlights.combos}</li>
+                </ul>
+              </div>
+              <div className="rounded-2xl bg-amber-50 p-3">
+                <p className="text-[12px] font-semibold uppercase tracking-wide text-amber-800">акция таро -20%</p>
+                <p className="mt-2 text-sm text-amber-900">
+                  {analytics.promo_taro_20.orders} заказов · {analytics.promo_taro_20.customers} клиентов
+                </p>
+                <p className="mt-1 text-[12px] text-amber-700">
+                  из них {analytics.promo_taro_20.customers_with_3_plus_orders} уже на 3+ заказах
+                </p>
+                <p className="mt-1 text-[11px] text-amber-600">считается по факту скидки на таро, без utm-меток</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <EmptyState>нет данных для отчёта</EmptyState>
+      )}
+    </Card>
+  );
 }
 
 function ReturnRateCard({ stats }: { stats: retention_report | null | undefined }) {
@@ -500,6 +738,151 @@ function NetBreakdown({ s, period }: { s: month_summary; period: string }) {
           ))}
       </ul>
     </div>
+  );
+}
+
+function actual_metric_value(id: plan_metric_id, params: { fact: fact_response | null; live: month_summary }) {
+  const { fact, live } = params;
+  const analytics = fact?.analytics;
+  switch (id) {
+    case 'revenue':
+      return fact?.revenue ?? live.revenue;
+    case 'orders':
+      return fact?.orders ?? 0;
+    case 'cups':
+      return fact?.cups ?? 0;
+    case 'avg_check':
+      return analytics?.avg_check ?? ((fact?.orders ?? 0) > 0 ? Math.round((fact?.revenue ?? 0) / Math.max(1, fact?.orders ?? 0)) : 0);
+    case 'avg_cups_per_order':
+      return analytics?.avg_cups_per_order ?? ((fact?.orders ?? 0) > 0 ? Math.round((((fact?.cups ?? 0) / Math.max(1, fact?.orders ?? 0)) * 10)) / 10 : 0);
+    case 'net_profit':
+      return live.net_profit;
+    case 'unique_customers':
+      return analytics?.unique_customers ?? 0;
+    case 'returned_customers_30d':
+      return analytics?.returned_customers_30d ?? 0;
+    case 'returned_customers_30d_rate':
+      return analytics?.returned_customers_30d_rate ?? 0;
+    case 'writeoffs_sum':
+      return analytics?.writeoffs.sum ?? 0;
+    case 'taro_cups':
+      return analytics?.highlights.taro ?? 0;
+    case 'mango_marakuya_cups':
+      return analytics?.highlights.mango_marakuya ?? 0;
+    case 'combos':
+      return analytics?.highlights.combos ?? 0;
+    case 'promo_taro_20_orders':
+      return analytics?.promo_taro_20.orders ?? 0;
+    case 'promo_taro_20_customers':
+      return analytics?.promo_taro_20.customers ?? 0;
+    case 'promo_taro_20_customers_with_3_plus_orders':
+      return analytics?.promo_taro_20.customers_with_3_plus_orders ?? 0;
+    default:
+      return 0;
+  }
+}
+
+function metric_progress(metric: plan_metric_target, actual: number) {
+  const target = Math.max(0, Number(metric.value) || 0);
+  if (!(target > 0)) return null;
+  if (metric.lowerIsBetter) {
+    const overshoot = actual <= target ? 0 : ((actual - target) / target) * 100;
+    return {
+      pct: Math.round((target / Math.max(target, actual || target)) * 100),
+      diff: Math.round(actual - target),
+      tone: actual <= target ? 'good' : overshoot > 20 ? 'bad' : 'warn',
+      done: actual <= target ? 'в пределах плана' : `перелёт ${Math.round(overshoot)}%`,
+    } as const;
+  }
+  const pct = Math.round((actual / target) * 100);
+  return {
+    pct,
+    diff: Math.round(actual - target),
+    tone: pct >= 100 ? 'good' : pct >= 85 ? 'warn' : 'bad',
+    done: pct >= 100 ? 'план выполнен' : `выполнение ${pct}%`,
+  } as const;
+}
+
+function PlanProgressCard({
+  plan_metrics,
+  kpi_ids,
+  fact,
+  live,
+  hint,
+}: {
+  plan_metrics: plan_metric_target[];
+  kpi_ids: plan_metric_id[];
+  fact: fact_response | null;
+  live: month_summary;
+  hint?: string;
+}) {
+  if (!plan_metrics.length) return null;
+  const summary_ids: plan_metric_id[] = ['revenue', 'orders', 'cups', 'avg_check', 'net_profit', 'writeoffs_sum'];
+  const summary = summary_ids
+    .map((id) => plan_metrics.find((metric) => metric.id === id))
+    .filter((metric): metric is plan_metric_target => Boolean(metric));
+  const kpis = (kpi_ids.length ? kpi_ids : DEFAULT_PLAN_KPIS)
+    .map((id) => plan_metrics.find((metric) => metric.id === id))
+    .filter((metric): metric is plan_metric_target => Boolean(metric));
+
+  return (
+    <Card
+      title="факт vs план"
+      hint={hint ? `утверждённый план месяца против текущего факта · ${hint}` : 'утверждённый план месяца против текущего факта'}
+    >
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+        {kpis.map((metric) => {
+          const actual = actual_metric_value(metric.id, { fact, live });
+          const progress = metric_progress(metric, actual);
+          const tone =
+            progress?.tone === 'good'
+              ? 'border-emerald-200 bg-emerald-50/70'
+              : progress?.tone === 'warn'
+                ? 'border-amber-200 bg-amber-50/80'
+                : 'border-red-200 bg-red-50/70';
+          return (
+            <div key={metric.id} className={`rounded-2xl border px-4 py-3 ${tone}`}>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{metric.label}</p>
+              <p className="mt-1 font-heading-soft text-2xl tabular-nums text-neutral-900">
+                {format_plan_metric(metric.id, actual)}
+              </p>
+              <p className="mt-1 text-[11px] text-neutral-600">
+                план {format_plan_metric(metric)}{progress ? ` · ${progress.done}` : ''}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-4 space-y-2">
+        {summary.map((metric) => {
+          const actual = actual_metric_value(metric.id, { fact, live });
+          const progress = metric_progress(metric, actual);
+          return (
+            <div
+              key={metric.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-100 bg-neutral-50/80 px-3 py-2.5"
+            >
+              <div>
+                <p className="text-sm font-medium text-neutral-900">{metric.label}</p>
+                <p className="text-[11px] text-neutral-500">
+                  факт {format_plan_metric(metric.id, actual)} · план {format_plan_metric(metric)}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-sm font-medium text-neutral-900">
+                  {progress ? `${progress.pct}%` : '—'}
+                </p>
+                <p className="text-[11px] text-neutral-500">
+                  {progress
+                    ? `${progress.diff >= 0 ? '+' : ''}${format_plan_metric(metric.id, progress.diff)}`
+                    : 'без цели'}
+                </p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Card>
   );
 }
 
@@ -1129,6 +1512,27 @@ export default function DashboardSection({
     : `ориентир к концу ${month_name}`;
   const revenue_be_sub = break_even_gap_label(live.revenue, break_even);
   const month_tot = month_fixed_totals(state, month_id);
+  const approved_plan = useMemo(
+    () => resolve_approved_plan(state.approvedPlans, month_id, spot_id),
+    [state.approvedPlans, month_id, spot_id]
+  );
+  const plan_ratio = useMemo(() => month_plan_ratio(month_id, from, to), [month_id, from, to]);
+  const plan_metrics = useMemo(() => {
+    if (!approved_plan) return [] as plan_metric_target[];
+    return scale_plan_metrics(approved_plan.metrics, plan_ratio ?? 1);
+  }, [approved_plan, plan_ratio]);
+  const plan_kpis = useMemo(
+    () => (state.planKpis?.length ? state.planKpis : DEFAULT_PLAN_KPIS),
+    [state.planKpis]
+  );
+  const plan_hint = useMemo(() => {
+    if (!approved_plan) return '';
+    const scope = approved_plan.spotId ? 'по текущей точке' : 'по всем точкам';
+    if (plan_ratio != null && plan_ratio < 0.999) {
+      return `${scope} · взят план на ${Math.round(plan_ratio * 100)}% месяца`;
+    }
+    return scope;
+  }, [approved_plan, plan_ratio]);
 
   const trend_days =
     (should_project
@@ -1273,6 +1677,16 @@ export default function DashboardSection({
         )}
         <RentabilityCard value={plaque_rent} approx={!period_exact} detail={rent_detail} />
       </div>
+
+      {plan_metrics.length ? (
+        <PlanProgressCard
+          plan_metrics={plan_metrics}
+          kpi_ids={plan_kpis}
+          fact={fact}
+          live={live}
+          hint={plan_hint}
+        />
+      ) : null}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Kpi
@@ -1464,6 +1878,8 @@ export default function DashboardSection({
         month_days={dim}
         equipment_total={state.equipments.reduce((sum, e) => sum + (Number(e.price) || 0), 0)}
       />
+
+      <AnalystReportCard fact={fact} period={period} from={from} to={to} />
 
       <p className="text-[11px] text-neutral-400">
         возврат, частота и база — срез на {ru_day(to)}. 30 суток от покупки, не длина периода
@@ -1721,4 +2137,3 @@ export default function DashboardSection({
     </div>
   );
 }
-

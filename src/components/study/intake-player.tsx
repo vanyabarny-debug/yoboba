@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import Topbar from '@/components/study/topbar'
 import VisitPicker from '@/components/study/visit-picker'
 import { empty_apply, intern_phone, intern_phone_tel, load_apply, save_apply, steps, type Apply } from '@/lib/study/apply'
+import { get_active_spots, spot_display, subscribe_spot_store } from '@/lib/spot-store'
+import type { store_spot } from '@/lib/types'
 
 export default function IntakePlayer() {
   const router = useRouter()
@@ -13,6 +15,7 @@ export default function IntakePlayer() {
   const [error, set_error] = useState('')
   const [ready, set_ready] = useState(false)
   const [sending, set_sending] = useState(false)
+  const [spots, set_spots] = useState<store_spot[]>(() => get_active_spots())
 
   const done = i >= steps.length
   const step = steps[i]
@@ -22,6 +25,7 @@ export default function IntakePlayer() {
     const saved = load_apply()
     if (saved) set_apply(saved)
     set_ready(true)
+    return subscribe_spot_store(() => set_spots(get_active_spots()))
   }, [])
 
   useEffect(() => {
@@ -58,7 +62,8 @@ export default function IntakePlayer() {
       const v = String(apply[step.id] ?? '').trim()
       if (step.input === 'tel' && v.replace(/\D/g, '').length < 10) return 'проверь телефон'
       if (step.id === 'name' && v.length < 2) return 'напиши имя'
-      if (v.length < 2) return 'заполни поле'
+      if (step.id === 'city' && v.length < 1) return 'выбери точку'
+      if (v.length < 2 && step.id !== 'city') return 'заполни поле'
     }
     if (step.kind === 'visit' && !can_next) return 'выбери дату и время'
     if (!can_next) return 'выбери вариант'
@@ -155,7 +160,25 @@ export default function IntakePlayer() {
                 />
               ) : null}
 
-              {step.kind === 'text' ? (
+              {step.kind === 'text' && step.id === 'city' && spots.length > 0 ? (
+                <div className="mx-auto mt-8 flex max-w-md flex-col gap-3">
+                  {spots.map((spot) => {
+                    const value = spot_display(spot)
+                    return (
+                      <button
+                        key={spot.id}
+                        type="button"
+                        className={'option' + (apply.city === value ? ' is-picked' : '')}
+                        onClick={() => set_text(step.id, value)}
+                      >
+                        {value}
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : null}
+
+              {step.kind === 'text' && (step.id !== 'city' || spots.length === 0) ? (
                 <div className="mx-auto mt-10 w-full max-w-sm">
                   <input
                     className="field"

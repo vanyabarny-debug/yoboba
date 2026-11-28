@@ -540,6 +540,7 @@ export const course = {
       index: '2',
       title: 'среда',
       subtitle: 'зал смотрит. смена одна.',
+      locked: true,
       cards: [
         {
           type: 'story',

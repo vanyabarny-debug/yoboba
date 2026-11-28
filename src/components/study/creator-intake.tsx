@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useHydrated } from '@/lib/use-hydrated';
 import Topbar from '@/components/study/topbar';
@@ -13,6 +13,8 @@ import {
   type Apply,
   type ApplyWork,
 } from '@/lib/study/apply';
+import { get_active_spots, spot_display, subscribe_spot_store } from '@/lib/spot-store';
+import type { store_spot } from '@/lib/types';
 
 const max_works = 5;
 
@@ -42,6 +44,7 @@ export default function CreatorIntake() {
   const [ready, set_ready] = useState(false);
   const [sending, set_sending] = useState(false);
   const [reading, set_reading] = useState(false);
+  const [spots, set_spots] = useState<store_spot[]>(() => get_active_spots());
 
   const total = 5;
   const done = i >= 4;
@@ -52,6 +55,11 @@ export default function CreatorIntake() {
     const saved = load_apply();
     if (saved?.role === 'creator') set_apply(saved);
   }
+
+  useEffect(() => {
+    if (!hydrated) return;
+    return subscribe_spot_store(() => set_spots(get_active_spots()));
+  }, [hydrated]);
 
   const [error_step, set_error_step] = useState(i);
   if (error_step !== i) {
@@ -71,7 +79,7 @@ export default function CreatorIntake() {
   function validate(): string | null {
     if (i === 0 && apply.name.trim().length < 2) return 'напиши имя';
     if (i === 1 && apply.phone.replace(/\D/g, '').length < 10) return 'проверь телефон';
-    if (i === 2 && apply.city.trim().length < 2) return 'укажи город';
+    if (i === 2 && apply.city.trim().length < 1) return 'выбери точку';
     if (i === 3 && apply.works.length === 0) return 'прикрепи хотя бы одно фото';
     return null;
   }
@@ -171,7 +179,7 @@ export default function CreatorIntake() {
               <h1 className="font-heading-soft mt-4 text-3xl leading-tight sm:text-5xl">
                 {i === 0 ? 'привет, как тебя зовут?' : null}
                 {i === 1 ? 'номер телефона' : null}
-                {i === 2 ? 'в каком городе ты сейчас?' : null}
+                {i === 2 ? 'на какой точке хочешь работать?' : null}
                 {i === 3 ? 'покажи лучшие работы' : null}
               </h1>
               {i === 3 ? (
@@ -179,12 +187,29 @@ export default function CreatorIntake() {
                   до 5 фото. по ним видно, как ты снимаешь. за контент — стабильно до 5 напитков в неделю.
                 </p>
               ) : null}
-              {i < 3 ? (
+              {i === 2 && spots.length > 0 ? (
+                <div className="mx-auto mt-8 flex max-w-md flex-col gap-3">
+                  {spots.map((spot) => {
+                    const value = spot_display(spot);
+                    return (
+                      <button
+                        key={spot.id}
+                        type="button"
+                        className={'option' + (apply.city === value ? ' is-picked' : '')}
+                        onClick={() => set_apply((a) => ({ ...a, city: value }))}
+                      >
+                        {value}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+              {i < 3 && (i !== 2 || spots.length === 0) ? (
                 <div className="mx-auto mt-10 w-full max-w-sm">
                   <input
                     className="field"
                     type={i === 1 ? 'tel' : 'text'}
-                    placeholder={i === 0 ? 'имя' : i === 1 ? 'телефон' : 'город'}
+                    placeholder={i === 0 ? 'имя' : i === 1 ? 'телефон' : 'точка'}
                     value={i === 0 ? apply.name : i === 1 ? apply.phone : apply.city}
                     autoComplete={i === 0 ? 'given-name' : i === 1 ? 'tel' : 'off'}
                     onChange={(e) =>

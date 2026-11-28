@@ -1,6 +1,6 @@
 'use client';
 
-import { createElement, useEffect, useMemo, useState } from 'react';
+import { createElement, useMemo, useState } from 'react';
 import type { menu_item } from '@/lib/types';
 import menu_image from '@/components/menu-image';
 import ProductPhotoPicker, {
@@ -23,7 +23,6 @@ import {
   set_category_description,
   set_category_nutrition,
   set_topping_portion_price,
-  subscribe_site_content_store,
   type category_nutrition,
 } from '@/lib/site-content-store';
 import { useHydrated } from '@/lib/use-hydrated';
@@ -56,9 +55,6 @@ export default function ProductDrawerAdmin({ item, open, on_close, on_save, on_d
   const [topping, set_topping] = useState(0);
   const [details_open, set_details_open] = useState(false);
   const [badge_enabled, set_badge_enabled] = useState(false);
-  const [meta_tick, set_meta_tick] = useState(0);
-
-  useEffect(() => subscribe_site_content_store(() => set_meta_tick((t) => t + 1)), []);
 
   const hydrated = useHydrated();
   const draft_key = `${item?.id ?? ''}|${open}`;
@@ -84,6 +80,7 @@ export default function ProductDrawerAdmin({ item, open, on_close, on_save, on_d
   const volume_ml = volumes.find((v) => v.id === volume)?.ml ?? 500;
   const topping_max = Math.max(4, Math.round(volume_ml / 60));
   const topping_name = draft ? get_topping_name(draft) : '';
+  const is_combo = Boolean(draft?.combo) || draft?.category === 'комбо';
 
   const nutrition = useMemo(() => {
     if (!draft) return null;
@@ -97,10 +94,7 @@ export default function ProductDrawerAdmin({ item, open, on_close, on_save, on_d
     };
   }, [draft, volume_ml, topping, nutrition_base]);
 
-  const composition_list = useMemo(
-    () => (draft ? get_composition(draft) : []),
-    [draft, meta_tick, composition]
-  );
+  const composition_list = draft ? get_composition(draft) : [];
 
   const preview_price = useMemo(() => {
     if (!draft) return 0;
@@ -223,6 +217,79 @@ export default function ProductDrawerAdmin({ item, open, on_close, on_save, on_d
                   placeholder="описание для карточки"
                   className="w-full rounded-xl border border-surface bg-surface/40 px-3 py-2 text-[15px] leading-relaxed text-neutral-700 resize-y"
                 />
+              </div>
+
+              <div className="mt-5 rounded-2xl border border-surface bg-surface/30 p-4">
+                <p className="text-[15px] font-semibold text-neutral-900">настройки позиции</p>
+                <div className="mt-4 space-y-3">
+                  <SettingToggle
+                    label="видно гостям"
+                    hint="если выключить, позиция останется в админке, но исчезнет с сайта и кассы"
+                    checked={draft.is_available}
+                    onChange={(checked) => set_draft({ ...draft, is_available: checked })}
+                  />
+                  {!is_combo ? (
+                    <>
+                      <div className="rounded-2xl border border-surface bg-white p-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-sm font-medium text-neutral-900">температура</p>
+                            <p className="mt-1 text-xs text-neutral-500">
+                              вручную отметить, холодный напиток, горячий или оба варианта
+                            </p>
+                          </div>
+                        </div>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <ChoiceChip
+                            label="холодный"
+                            active={draft.cold === true}
+                            onClick={() => set_draft({ ...draft, cold: draft.cold === true ? false : true })}
+                          />
+                          <ChoiceChip
+                            label="горячий"
+                            active={draft.hot === true}
+                            onClick={() => set_draft({ ...draft, hot: draft.hot === true ? false : true })}
+                          />
+                        </div>
+                      </div>
+                      <SettingToggle
+                        label="лимитированная позиция"
+                        hint="показывает ограниченность позиции; можно вручную указать остаток"
+                        checked={draft.stock_limited === true}
+                        onChange={(checked) =>
+                          set_draft({
+                            ...draft,
+                            stock_limited: checked,
+                            stock_qty: checked ? Math.max(0, Number(draft.stock_qty) || 10) : null,
+                          })
+                        }
+                      />
+                      {draft.stock_limited === true ? (
+                        <label className="block text-xs font-medium text-neutral-500">
+                          сколько осталось
+                          <input
+                            type="number"
+                            min={0}
+                            value={Math.max(0, Number(draft.stock_qty) || 0)}
+                            onChange={(e) =>
+                              set_draft({
+                                ...draft,
+                                stock_qty: Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                              })
+                            }
+                            className="mt-1 w-full rounded-xl border border-surface px-3 py-2 text-sm font-mono"
+                          />
+                        </label>
+                      ) : null}
+                      <SettingToggle
+                        label="разрешить топпинги"
+                        hint="если выключить, в карточке товара нельзя будет добавить дополнительные порции"
+                        checked={draft.has_toppings !== false}
+                        onChange={(checked) => set_draft({ ...draft, has_toppings: checked })}
+                      />
+                    </>
+                  ) : null}
+                </div>
               </div>
 
               <div className="mt-5 rounded-2xl border border-surface bg-surface/30 p-4">
@@ -464,5 +531,65 @@ export default function ProductDrawerAdmin({ item, open, on_close, on_save, on_d
         </div>
       </div>
     </div>
+  );
+}
+
+function SettingToggle({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onChange(!checked)}
+      className="flex w-full items-center justify-between gap-4 rounded-2xl border border-surface bg-white px-4 py-3 text-left"
+    >
+      <span>
+        <span className="block text-sm font-medium text-neutral-900">{label}</span>
+        {hint ? <span className="mt-0.5 block text-xs text-neutral-500">{hint}</span> : null}
+      </span>
+      <span
+        className={`relative h-7 w-12 shrink-0 rounded-pill transition-colors ${
+          checked ? 'bg-accent' : 'bg-neutral-300'
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
+            checked ? 'left-[22px]' : 'left-0.5'
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
+function ChoiceChip({
+  label,
+  active,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${
+        active
+          ? 'border-accent bg-accent text-accent-foreground'
+          : 'border-surface bg-white text-neutral-600 hover:text-neutral-900'
+      }`}
+    >
+      {label}
+    </button>
   );
 }

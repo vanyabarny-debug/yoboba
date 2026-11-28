@@ -10,6 +10,7 @@ export async function POST(request: Request) {
     name?: string;
     phone?: string;
     quizzes?: intern_quiz_block[];
+    completed_at?: string;
   } | null;
   if (!body || typeof body !== 'object') {
     return NextResponse.json({ error: 'пустой отзыв' }, { status: 400 });
@@ -18,7 +19,8 @@ export async function POST(request: Request) {
   const has_mood = Number.isFinite(mood) && mood >= 1 && mood <= 5;
   const has_text = Boolean(String(body.liked || '').trim() || String(body.disliked || '').trim());
   const has_quiz = Array.isArray(body.quizzes) && body.quizzes.length > 0;
-  if (!has_mood && !has_text && !has_quiz) {
+  const has_completed = Boolean(String(body.completed_at || '').trim());
+  if (!has_mood && !has_text && !has_quiz && !has_completed) {
     return NextResponse.json({ error: 'пустой отзыв' }, { status: 400 });
   }
   try {
@@ -29,6 +31,7 @@ export async function POST(request: Request) {
       name: body.name,
       phone: body.phone,
       quizzes: body.quizzes,
+      completed_at: body.completed_at,
     });
     return NextResponse.json({ ok: true, id: intern?.id ?? null });
   } catch (err) {

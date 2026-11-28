@@ -3,14 +3,27 @@
 import { useEffect, useState } from 'react';
 import { format_phone_display } from '@/lib/phone';
 import {
+  intern_matches_spot,
+  intern_notice_breakdown,
+  intern_notice_count,
+  intern_seen_event_name,
   intern_status_label,
   intern_statuses,
+  intern_unseen_notice_events,
+  load_intern_seen,
+  mark_all_interns_seen,
+  mark_intern_seen,
   mood_faces,
+  resolve_intern_spot_ids,
+  save_intern_seen,
   type intern,
   type intern_quiz_block,
+  type intern_seen_map,
   type intern_status,
   type intern_work,
 } from '@/lib/study/interns';
+import type { store_spot } from '@/lib/types';
+import { get_spots, subscribe_spot_store, spot_display } from '@/lib/spot-store';
 
 const months_of = [
   'января',
@@ -105,12 +118,14 @@ async function fetch_interns() {
   return data.interns ?? [];
 }
 
-export default function InternsManage() {
+export default function InternsManage({ spot }: { spot?: store_spot } = {}) {
   const [interns, set_interns] = useState<intern[]>([]);
   const [open, set_open] = useState<string | null>(null);
   const [error, set_error] = useState('');
   const [loading, set_loading] = useState(true);
   const [preview, set_preview] = useState<intern_work | null>(null);
+  const [seen, set_seen] = useState<intern_seen_map>(() => load_intern_seen());
+  const [spots, set_spots] = useState<store_spot[]>(() => get_spots());
 
   useEffect(() => {
     fetch_interns()
@@ -122,6 +137,40 @@ export default function InternsManage() {
       .finally(() => set_loading(false));
   }, []);
 
+  useEffect(() => subscribe_spot_store(() => set_spots(get_spots())), []);
+
+  useEffect(() => {
+    function sync_seen() {
+      set_seen(load_intern_seen());
+    }
+    window.addEventListener(intern_seen_event_name, sync_seen);
+    window.addEventListener('storage', sync_seen);
+    return () => {
+      window.removeEventListener(intern_seen_event_name, sync_seen);
+      window.removeEventListener('storage', sync_seen);
+    };
+  }, []);
+
+  function apply_seen(next: intern_seen_map) {
+    set_seen(next);
+    save_intern_seen(next);
+  }
+
+  function open_row(row: intern) {
+    const opened = open === row.id;
+    if (opened) {
+      set_open(null);
+      return;
+    }
+    const unseen = intern_unseen_notice_events(row, seen);
+    if (unseen.length) apply_seen(mark_intern_seen(seen, row));
+    set_open(row.id);
+  }
+
+  function mark_all_seen() {
+    apply_seen(mark_all_interns_seen(seen, visible_interns));
+  }
+
   async function set_status(id: string, status: intern_status) {
     set_error('');
     try {
@@ -132,7 +181,15 @@ export default function InternsManage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'не удалось сохранить');
-      set_interns((rows) => rows.map((row) => (row.id === id ? { ...row, status } : row)));
+      let next_row: intern | null = null;
+      set_interns((rows) =>
+        rows.map((row) => {
+          if (row.id !== id) return row;
+          next_row = { ...row, status };
+          return next_row;
+        })
+      );
+      if (next_row) apply_seen(mark_intern_seen(seen, next_row));
     } catch (err) {
       set_error(err instanceof Error ? err.message : 'не удалось сохранить');
     }
@@ -151,16 +208,48 @@ export default function InternsManage() {
     }
   }
 
-  const fresh = interns.filter((row) => row.status === 'new').length;
+  const visible_interns = spot ? interns.filter((row) => intern_matches_spot(row, spot, spots)) : interns;
+  const breakdown = intern_notice_breakdown(visible_interns, seen);
+  const notices = intern_notice_count(visible_interns, seen);
 
   return (
     <div className="max-w-3xl mx-auto space-y-4">
       <div>
-        <h2 className="text-lg font-semibold text-neutral-900">стажёры</h2>
+        <h2 className="text-lg font-semibold text-neutral-900">
+          {spot ? `стажёры · ${spot_display(spot)}` : 'стажёры'}
+        </h2>
         <p className="text-sm text-neutral-500">
-          заявки с yoStudy: бариста и контент-креаторы{fresh ? ` · новых: ${fresh}` : ''}
+          заявки с yoStudy: бариста и контент-креаторы
+          {notices ? ` · внимания: ${notices}` : ''}
         </p>
       </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-surface bg-white p-4">
+          <p className="text-xs uppercase tracking-[0.2em] text-neutral-400">новые анкеты</p>
+          <p className="mt-2 text-2xl font-semibold text-neutral-900">{breakdown.apply}</p>
+        </div>
+        <div className="rounded-xl border border-surface bg-white p-4">
+          <p className="text-xs uppercase tracking-[0.2em] text-neutral-400">новые обучения</p>
+          <p className="mt-2 text-2xl font-semibold text-neutral-900">{breakdown.course}</p>
+        </div>
+        <div className="rounded-xl border border-surface bg-white p-4">
+          <p className="text-xs uppercase tracking-[0.2em] text-neutral-400">новые отзывы</p>
+          <p className="mt-2 text-2xl font-semibold text-neutral-900">{breakdown.feedback}</p>
+        </div>
+      </div>
+
+      {notices > 0 ? (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={mark_all_seen}
+            className="rounded-full border border-surface bg-white px-3 py-1.5 text-sm text-neutral-600"
+          >
+            отметить всё просмотренным
+          </button>
+        </div>
+      ) : null}
 
       {error ? (
         <p className="text-sm text-accent text-center bg-white rounded-xl p-3 border border-surface">{error}</p>
@@ -168,24 +257,45 @@ export default function InternsManage() {
 
       {loading ? (
         <p className="text-sm text-neutral-400 text-center py-8">загрузка...</p>
-      ) : interns.length === 0 ? (
-        <p className="text-sm text-neutral-400 text-center py-8">заявок пока нет</p>
+      ) : visible_interns.length === 0 ? (
+        <p className="text-sm text-neutral-400 text-center py-8">
+          {spot ? 'по этой точке заявок пока нет' : 'заявок пока нет'}
+        </p>
       ) : (
         <ul className="space-y-2">
-          {interns.map((row) => {
+          {visible_interns.map((row) => {
             const opened = open === row.id;
+            const unseen = intern_unseen_notice_events(row, seen);
+            const matched_spots = resolve_intern_spot_ids(row, spots)
+              .map((id) => spots.find((item) => item.id === id))
+              .filter((item): item is store_spot => Boolean(item));
             return (
-              <li key={row.id} className="bg-white rounded-xl border border-surface p-4">
+              <li
+                key={row.id}
+                className={`rounded-xl border bg-white p-4 ${unseen.length ? 'border-accent/40 ring-1 ring-accent/10' : 'border-surface'}`}
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div
                     className="min-w-0 flex-1 cursor-pointer text-left"
-                    onClick={() => set_open(opened ? null : row.id)}
+                    onClick={() => open_row(row)}
                   >
                     <p className="font-medium">
                       {row.name}
                       {row.role === 'creator' ? ' · контент' : ''}
                       {row.feedback_mood ? ` ${mood_faces[row.feedback_mood - 1]}` : ''}
                     </p>
+                    {unseen.length ? (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {unseen.map((event) => (
+                          <span
+                            key={event.id}
+                            className="rounded-full bg-accent/10 px-2.5 py-1 text-[11px] font-semibold text-accent"
+                          >
+                            {event.label}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
                     {row.role === 'creator' ? (
                       <p className="text-sm text-neutral-700 mt-0.5">бартер · до 5 напитков в неделю</p>
                     ) : (
@@ -232,6 +342,22 @@ export default function InternsManage() {
                     <p className="text-xs text-neutral-400 mt-1">
                       {intern_status_label[row.status]} · анкета {submitted_label(row.created_at)}
                     </p>
+                    {matched_spots.length ? (
+                      <p className="text-xs text-neutral-500 mt-1">
+                        точка: {matched_spots.map((item) => spot_display(item)).join(' · ')}
+                      </p>
+                    ) : null}
+                    {row.course_completed_at ? (
+                      <p className="text-xs text-emerald-700 mt-1">
+                        обучение пройдено · {submitted_label(row.course_completed_at)}
+                      </p>
+                    ) : null}
+                    {row.feedback_at ? (
+                      <p className="text-xs text-neutral-500 mt-1">отзыв оставлен · {submitted_label(row.feedback_at)}</p>
+                    ) : null}
+                    {!unseen.length && (row.status === 'new' || row.course_completed_at || row.feedback_at) ? (
+                      <p className="text-xs text-neutral-400 mt-1">просмотрено</p>
+                    ) : null}
                   </div>
                   <a
                     href={`tel:${row.phone}`}

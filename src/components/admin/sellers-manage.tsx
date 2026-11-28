@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { cash_transaction, seller, store_spot } from '@/lib/types';
 import AdminShell from '@/components/admin/admin-shell';
 import { get_spots, subscribe_spot_store } from '@/lib/spot-store';
@@ -51,7 +51,7 @@ async function fetch_sellers() {
   return data.sellers;
 }
 
-export default function SellersManage({ bare = false }: { bare?: boolean } = {}) {
+export default function SellersManage({ bare = false, spot }: { bare?: boolean; spot?: store_spot } = {}) {
   const [sellers, set_sellers] = useState<seller[]>([]);
   const [spots, set_spots] = useState<store_spot[]>([]);
   const [editing, set_editing] = useState<seller | null>(null);
@@ -134,11 +134,14 @@ export default function SellersManage({ bare = false }: { bare?: boolean } = {})
       is_active: true,
       created_at: '',
       role_title: 'бариста',
-      spot_ids: [],
+      spot_ids: spot ? [spot.id] : [],
       salary_net: 0,
       with_ndfl: true,
     });
     set_form(empty_form());
+    if (spot) {
+      set_form((prev) => ({ ...prev, spot_ids: [spot.id] }));
+    }
     set_stats(null);
     set_error('');
   }
@@ -221,14 +224,21 @@ export default function SellersManage({ bare = false }: { bare?: boolean } = {})
       .join(' · ');
   }
 
+  const visible_sellers = useMemo(
+    () => (spot ? sellers.filter((seller) => !seller.spot_ids?.length || seller.spot_ids.includes(spot.id)) : sellers),
+    [sellers, spot]
+  );
+
   const body = (
     <div className="max-w-3xl mx-auto space-y-4">
       <div>
-        <h2 className="text-lg font-semibold text-neutral-900">{bare ? 'сотрудники' : 'персонал'}</h2>
+        <h2 className="text-lg font-semibold text-neutral-900">
+          {bare ? (spot ? `сотрудники · ${spot.address}` : 'сотрудники') : 'персонал'}
+        </h2>
         <p className="text-sm text-neutral-500">должность, ЗП и НДФЛ · привязка к точкам · касса</p>
       </div>
 
-      <PosAccountCard />
+      {!spot ? <PosAccountCard /> : null}
 
       <button
         type="button"
@@ -246,11 +256,13 @@ export default function SellersManage({ bare = false }: { bare?: boolean } = {})
 
       {loading ? (
         <p className="text-sm text-neutral-400 text-center py-8">загрузка...</p>
-      ) : sellers.length === 0 ? (
-        <p className="text-sm text-neutral-400 text-center py-8">сотрудников пока нет</p>
+      ) : visible_sellers.length === 0 ? (
+        <p className="text-sm text-neutral-400 text-center py-8">
+          {spot ? 'по этой точке сотрудников пока нет' : 'сотрудников пока нет'}
+        </p>
       ) : (
         <ul className="space-y-2">
-          {sellers.map((s) => {
+          {visible_sellers.map((s) => {
             const salary = Math.max(0, Math.round(Number(s.salary_net) || 0));
             return (
               <li

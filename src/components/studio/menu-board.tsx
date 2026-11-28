@@ -49,8 +49,10 @@ import {
   type menu_text_key,
   type menu_texts as menu_text_map,
 } from '@/lib/studio/menu-layout';
+import ProductDrawerAdmin from '@/components/admin/product-drawer-admin';
 import { item_categories, set_item_categories } from '@/lib/menu-item-categories';
 import type { menu_store } from '@/lib/menu-store';
+import type { menu_item } from '@/lib/types';
 import type { studio_format } from '@/lib/studio/model';
 
 type drag_payload =
@@ -87,6 +89,7 @@ export default function MenuBoard({
   const [toast, set_toast] = useState('');
   const [linked, set_linked] = useState(false);
   const [asking, set_asking] = useState(false);
+  const [editing_item_id, set_editing_item_id] = useState<string | null>(null);
   const tools = useSyncExternalStore(
     no_subscribe,
     () => document.getElementById(MENU_TOOLS_ID),
@@ -141,6 +144,10 @@ export default function MenuBoard({
   const groups = useMemo<menu_group[] | null>(
     () => (store ? merge_menu(saved, menu_groups(store), seen) : null),
     [store, saved, seen],
+  );
+  const editing_item = useMemo(
+    () => store?.items.find((item) => item.id === editing_item_id) ?? null,
+    [store, editing_item_id],
   );
   const columns = useMemo(() => (groups ? arrange(groups, layout) : { left: [], right: [], hidden: [] }), [groups, layout]);
   const texts = useMemo(() => menu_texts(layout), [layout]);
@@ -206,6 +213,41 @@ export default function MenuBoard({
     window.clearTimeout(toast_timer.current);
     toast_timer.current = window.setTimeout(() => set_toast(''), 2600);
   }, []);
+
+  async function save_menu_item(next_item: menu_item) {
+    if (!store) return;
+    const prev_store = store;
+    const prev_saved = saved;
+    const next_store = {
+      ...store,
+      items: store.items.map((row) => (row.id === next_item.id ? next_item : row)),
+    };
+    const next_saved = strip_saved_item(saved, next_item.id);
+    set_store(next_store);
+    set_saved(next_saved);
+    try {
+      const res = await fetch('/api/admin/menu', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          version: store.version,
+          categories: store.categories,
+          items: [next_item],
+          removed_item_ids: [],
+          category_heading_styles: store.category_heading_styles ?? {},
+          partial: true,
+        }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      await persist_saved_menu(next_saved);
+      say(`«${next_item.name}» сохранил`);
+    } catch {
+      set_store(prev_store);
+      set_saved(prev_saved);
+      say('не сохранилось, вернул как было');
+    }
+  }
 
   const commit_layout = useCallback((next: board_layout) => {
     set_layout(next);
@@ -493,6 +535,7 @@ export default function MenuBoard({
                       head_gap={layout.head_gap}
                       scales={layout}
                       dragging_item={dragging_item}
+                      on_edit={(item_id) => set_editing_item_id(item_id)}
                       on_block={(event) =>
                         begin(event, { kind: 'block', key: block.key, label: block_label(block, texts) })
                       }
@@ -674,6 +717,12 @@ export default function MenuBoard({
             document.body,
           )
         : null}
+      <ProductDrawerAdmin
+        item={editing_item}
+        open={Boolean(editing_item)}
+        on_close={() => set_editing_item_id(null)}
+        on_save={(item) => void save_menu_item(item)}
+      />
     </div>
   );
 }
@@ -736,6 +785,7 @@ function Block({
   head_gap,
   scales,
   dragging_item,
+  on_edit,
   on_block,
   on_item,
 }: text_props & {
@@ -744,6 +794,7 @@ function Block({
   head_gap: number;
   scales: menu_scales;
   dragging_item: string | null;
+  on_edit: (item_id: string) => void;
   on_block: (event: React.PointerEvent) => void;
   on_item: (event: React.PointerEvent, group: menu_group, item: menu_card) => void;
 }) {
@@ -754,6 +805,7 @@ function Block({
         head_gap={head_gap}
         scales={scales}
         dragging_item={dragging_item}
+        on_edit={on_edit}
         on_head={on_block}
         on_item={on_item}
       />
@@ -855,6 +907,7 @@ function GroupBlock({
   head_gap,
   scales,
   dragging_item,
+  on_edit,
   on_head,
   on_item,
 }: {
@@ -862,6 +915,7 @@ function GroupBlock({
   head_gap: number;
   scales: menu_scales;
   dragging_item: string | null;
+  on_edit: (item_id: string) => void;
   on_head: (event: React.PointerEvent) => void;
   on_item: (event: React.PointerEvent, group: menu_group, item: menu_card) => void;
 }) {
@@ -890,10 +944,26 @@ function GroupBlock({
             key={item.id}
             data-drop-item={item.id}
             data-group-id={group.id}
-            className="cursor-grab"
+            className="group/item relative cursor-grab"
             style={{ opacity: dragging_item === `${group.id}::${item.id}` ? 0.35 : 1 }}
             onPointerDown={(event) => on_item(event, group, item)}
+            onDoubleClick={(event) => {
+              event.stopPropagation();
+              on_edit(item.id);
+            }}
           >
+            <button
+              type="button"
+              aria-label={`редактировать «${item.name}»`}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                on_edit(item.id);
+              }}
+              className="absolute right-0 top-0 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-sm text-neutral-700 shadow-[0_2px_8px_rgba(0,0,0,0.12)] opacity-0 transition-opacity group-hover/item:opacity-100 [@media(hover:none)]:opacity-100"
+            >
+              ✎
+            </button>
             <Item item={item} big={big} />
           </div>
         ))}
@@ -1183,4 +1253,53 @@ function sk(px: number) {
 
 function scale_var(percent: number): React.CSSProperties {
   return { ['--menu-s' as string]: percent / 100 };
+}
+
+function strip_saved_item(raw: unknown, item_id: string): unknown {
+  if (!Array.isArray(raw)) return raw;
+  return raw.map((group) => {
+    if (!group || typeof group !== 'object') return group;
+    const row = group as Record<string, unknown>;
+    const items = Array.isArray(row.items)
+      ? row.items.filter((item) => !item || typeof item !== 'object' || (item as { id?: string }).id !== item_id)
+      : row.items;
+    return { ...row, items };
+  });
+}
+
+function persist_saved_menu(raw: unknown) {
+  return new Promise<void>((resolve) => {
+    try {
+      if (Array.isArray(raw) && raw.length) {
+        localStorage.setItem('yomoyo_menu_groups_v3', JSON.stringify(raw));
+      } else {
+        localStorage.removeItem('yomoyo_menu_groups_v3');
+      }
+    } catch {
+      /* ignore */
+    }
+    try {
+      const request = indexedDB.open('yomoyo_menu', 1);
+      request.onerror = () => resolve();
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains('menu_board')) db.createObjectStore('menu_board');
+      };
+      request.onsuccess = () => {
+        try {
+          const db = request.result;
+          const tx = db.transaction('menu_board', 'readwrite');
+          const store = tx.objectStore('menu_board');
+          if (Array.isArray(raw) && raw.length) store.put(raw, 'groups_v3');
+          else store.delete('groups_v3');
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch {
+          resolve();
+        }
+      };
+    } catch {
+      resolve();
+    }
+  });
 }

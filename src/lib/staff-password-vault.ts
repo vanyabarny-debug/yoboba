@@ -3,7 +3,10 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypt
 const prefix = 'gcm1';
 
 function vault_key() {
-  const raw = process.env.STAFF_SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  const raw =
+    process.env.STAFF_SESSION_SECRET ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    (process.env.NODE_ENV === 'production' ? '' : 'yoboba-local-staff-secret');
   if (!raw) return null;
   return createHash('sha256').update(`${raw}:staff-password-view`).digest();
 }

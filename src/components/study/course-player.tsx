@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Topbar from '@/components/study/topbar'
 import { course, type Block, type Card } from '@/lib/study/course'
 import { format_intern_when, intern_phone, intern_phone_tel, load_apply } from '@/lib/study/apply'
@@ -143,9 +143,27 @@ function load_progress(): Progress | null {
   }
 }
 
+function preview_results(blocks: Block[]): Results {
+  const out: Results = {}
+  for (const [block_i, block] of blocks.entries()) {
+    for (const [card_i, card] of block.cards.entries()) {
+      if (card.type !== 'quiz') continue
+      const correct = correct_set(card)
+      out[`${block_i}:${card_i}`] = {
+        wrongs: [],
+        attempts: [{ picks: correct.map((option) => ({ option, ok: true })) }],
+        solved: true,
+      }
+    }
+  }
+  return out
+}
+
 export default function CoursePlayer() {
   const router = useRouter()
+  const search_params = useSearchParams()
   const blocks = playable_blocks
+  const preview_finish = search_params.get('preview') === 'finish'
   const [student, set_student] = useState<Student | null>(null)
   const [block_i, set_block_i] = useState(0)
   const [card_i, set_card_i] = useState(0)
@@ -159,6 +177,13 @@ export default function CoursePlayer() {
   const card: Card | undefined = block?.cards[card_i]
 
   useEffect(() => {
+    if (preview_finish) {
+      set_student({ name: 'Иван' })
+      set_results(preview_results(blocks))
+      set_done(true)
+      set_ready(true)
+      return
+    }
     const s = load_student()
     if (!s) {
       router.replace('/study')
@@ -187,7 +212,7 @@ export default function CoursePlayer() {
       set_card_i(Math.min(p.card, blocks[p.block].cards.length - 1))
     }
     set_ready(true)
-  }, [blocks, router])
+  }, [blocks, preview_finish, router])
 
   useEffect(() => {
     if (!ready || done) return
@@ -293,6 +318,22 @@ export default function CoursePlayer() {
       }
       set_feedback((f) => ({ ...f, sending: false }))
     }
+    if (card?.type === 'results' && passed && block_i === blocks.length - 1) {
+      set_done(true)
+      localStorage.removeItem(progress_key)
+      const apply = load_apply()
+      void fetch('/api/study/feedback', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: apply?.name || student?.name || '',
+          phone: apply?.phone || '',
+          quizzes: build_quiz_report(blocks, results),
+          completed_at: new Date().toISOString(),
+        }),
+      })
+      return
+    }
     if (card_i < block.cards.length - 1) return set_card_i(card_i + 1)
     if (block_i < blocks.length - 1) {
       set_block_i(block_i + 1)
@@ -359,6 +400,7 @@ export default function CoursePlayer() {
   const total = block.cards.length
   const is_last_card = card_i === total - 1
   const is_last_block = block_i === blocks.length - 1
+  const opens_finish = card.type === 'results' && passed && is_last_block
 
   return (
     <div className="shell">
@@ -440,6 +482,8 @@ export default function CoursePlayer() {
                   ? feedback.sending
                     ? 'отправляем'
                     : 'отправить'
+                  : opens_finish
+                    ? 'итоги'
                   : is_last_card
                     ? is_last_block
                       ? 'завершить'

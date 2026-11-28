@@ -12,7 +12,7 @@ import { retention_report, type retention_report as retention_stats } from '@/li
 import { normalize_phone } from '@/lib/phone';
 import { configured_unit_price } from '@/lib/product-details';
 import { count_order_cups } from '@/lib/combo';
-import { each_day, menu_price_for_size, type sales_cell } from '@/lib/finance/model';
+import { each_day, menu_price_for_size, writeoffs_money, type sales_cell } from '@/lib/finance/model';
 import { get_transactions } from '@/lib/cash-server';
 import { read_active_spots, read_spots } from '@/lib/spots-server';
 import { spot_display } from '@/lib/spot-store';
@@ -210,6 +210,209 @@ function resolve_order_spot(
   const from_cash = cash_map.get(o.id);
   if (from_cash) return from_cash;
   return fallback_spot_id;
+}
+
+type analytics_flavor_row = {
+  key: string;
+  name: string;
+  cups: number;
+  revenue: number;
+};
+
+type sales_analytics = {
+  avg_check: number;
+  avg_cups_per_order: number;
+  unique_customers: number;
+  returned_customers_30d: number;
+  returned_customers_30d_rate: number | null;
+  flavors: analytics_flavor_row[];
+  highlights: {
+    taro: number;
+    mango_marakuya: number;
+    combos: number;
+  };
+  promo_taro_20: {
+    orders: number;
+    customers: number;
+    customers_with_3_plus_orders: number;
+  };
+  writeoffs: {
+    sum: number;
+    count: number;
+  };
+};
+
+function prev_day(ymd: string) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const prev = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  prev.setUTCDate(prev.getUTCDate() - 1);
+  return prev.toISOString().slice(0, 10);
+}
+
+function item_volume_key(item: { volume?: string; name?: string }) {
+  return item.volume || /(\d{3})\s*мл/i.exec(item.name || '')?.[1] || null;
+}
+
+function item_list_price(item: order_item, menu_item?: menu_item) {
+  if (Number(item.list_price) > 0) return Number(item.list_price);
+  if (!menu_item) return 0;
+  return configured_unit_price(menu_item, item_volume_key(item), 0);
+}
+
+function item_is_combo(item: order_item, menu_item?: menu_item) {
+  return Boolean(menu_item?.combo) || menu_item?.category === 'комбо' || item.menu_id.startsWith('combo-');
+}
+
+function customer_identity_key(order: identity_order, phone_by_user: Map<string, string>) {
+  const phone = normalize_phone(order.customer_phone) || (order.user_id ? phone_by_user.get(order.user_id) : null) || null;
+  const digits = (phone || '').replace(/\D/g, '');
+  if (digits.length >= 10) return `p:${digits.slice(-10)}`;
+  if (order.user_id) return `u:${order.user_id}`;
+  return null;
+}
+
+function order_has_sale_items(items: order_item[] = []) {
+  return items.some((item) => item.kind !== 'staff' && (Number(item.quantity) || 0) > 0);
+}
+
+function build_sales_analytics(input: {
+  orders: identity_order[];
+  menu_by_id: Map<string, menu_item>;
+  phone_by_user: Map<string, string>;
+  start_ms: number;
+  end_ms: number;
+  orders_count: number;
+  revenue_total: number;
+  cups_total: number;
+  writeoffs: { sum: number; count: number };
+}): sales_analytics {
+  const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+  const flavor_map = new Map<string, analytics_flavor_row>();
+  const visits_by_customer = new Map<string, number[]>();
+  const unique_customers = new Set<string>();
+  const returned_customers = new Set<string>();
+  const promo_customers = new Set<string>();
+  let promo_orders = 0;
+  let combos = 0;
+
+  const add_flavor = (name: string, cups: number, revenue: number) => {
+    const clean = (name || '').trim();
+    if (!clean || cups <= 0) return;
+    const key = plain_drink_name(clean);
+    const row = flavor_map.get(key) || { key, name: clean, cups: 0, revenue: 0 };
+    row.cups += cups;
+    row.revenue += revenue;
+    flavor_map.set(key, row);
+  };
+
+  const orders = [...input.orders].sort(
+    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+  );
+
+  for (const order of orders) {
+    const at = new Date(order.created_at).getTime();
+    if (!Number.isFinite(at)) continue;
+    const items = ((order.items as order_item[]) || []).filter(
+      (item) => item.kind !== 'staff' && (Number(item.quantity) || 0) > 0
+    );
+    const customer_key = customer_identity_key(order, input.phone_by_user);
+    const previous_visits = customer_key ? (visits_by_customer.get(customer_key) || []) : [];
+    const in_period = at >= input.start_ms && at < input.end_ms;
+
+    if (in_period && customer_key) {
+      unique_customers.add(customer_key);
+      if (previous_visits.some((visit_at) => at >= visit_at && at - visit_at <= THIRTY_DAYS_MS)) {
+        returned_customers.add(customer_key);
+      }
+    }
+
+    if (order_has_sale_items(items) && customer_key) {
+      previous_visits.push(at);
+      visits_by_customer.set(customer_key, previous_visits);
+    }
+
+    if (!in_period) continue;
+
+    let taro_20 = false;
+    for (const item of items) {
+      const qty = Math.max(0, Number(item.quantity) || 0);
+      if (!qty) continue;
+      const menu_item = input.menu_by_id.get(item.menu_id);
+      const line_revenue = Math.max(0, Number(item.price) || 0) * qty;
+      const is_combo = item_is_combo(item, menu_item);
+      if (is_combo) combos += qty;
+
+      const normalized_name = plain_drink_name(menu_item?.name || item.name);
+      const list_price = item_list_price(item, menu_item);
+      const sold_price = Math.max(0, Number(item.price) || 0);
+      const discount_pct = list_price > 0 ? ((list_price - sold_price) / list_price) * 100 : 0;
+      if (normalized_name.includes('таро') && discount_pct >= 18 && discount_pct <= 22.5) {
+        taro_20 = true;
+      }
+
+      const components = item.combo_components?.length ? item.combo_components : null;
+      if (components?.length) {
+        const total_component_qty = components.reduce(
+          (sum, component) => sum + Math.max(1, Number(component.quantity) || 1),
+          0
+        );
+        for (const component of components) {
+          const component_qty = Math.max(1, Number(component.quantity) || 1) * qty;
+          const share =
+            total_component_qty > 0
+              ? line_revenue * (Math.max(1, Number(component.quantity) || 1) / total_component_qty)
+              : 0;
+          const component_name =
+            input.menu_by_id.get(component.menu_id)?.name || component.name || item.name;
+          add_flavor(component_name, component_qty, share);
+        }
+        continue;
+      }
+
+      if (is_combo) continue;
+      add_flavor(menu_item?.name || item.name, qty, line_revenue);
+    }
+
+    if (taro_20) {
+      promo_orders += 1;
+      if (customer_key) promo_customers.add(customer_key);
+    }
+  }
+
+  const flavors = [...flavor_map.values()]
+    .sort((a, b) => b.cups - a.cups || b.revenue - a.revenue || a.name.localeCompare(b.name, 'ru'))
+    .map((row) => ({ ...row, revenue: Math.round(row.revenue) }));
+
+  const highlight_count = (match: (key: string) => boolean) =>
+    flavors.filter((row) => match(row.key)).reduce((sum, row) => sum + row.cups, 0);
+
+  const promo_customers_with_3_plus_orders = [...promo_customers].filter(
+    (key) => (visits_by_customer.get(key)?.length ?? 0) >= 3
+  ).length;
+
+  return {
+    avg_check: input.orders_count > 0 ? Math.round(input.revenue_total / input.orders_count) : 0,
+    avg_cups_per_order:
+      input.orders_count > 0 ? Math.round((input.cups_total / input.orders_count) * 10) / 10 : 0,
+    unique_customers: unique_customers.size,
+    returned_customers_30d: returned_customers.size,
+    returned_customers_30d_rate:
+      unique_customers.size > 0
+        ? Math.round((returned_customers.size / unique_customers.size) * 100)
+        : null,
+    flavors,
+    highlights: {
+      taro: highlight_count((key) => key.includes('таро')),
+      mango_marakuya: highlight_count((key) => key.includes('манго') && key.includes('маракуй')),
+      combos,
+    },
+    promo_taro_20: {
+      orders: promo_orders,
+      customers: promo_customers.size,
+      customers_with_3_plus_orders: promo_customers_with_3_plus_orders,
+    },
+    writeoffs: input.writeoffs,
+  };
 }
 
 /**
@@ -463,8 +666,15 @@ export async function GET(request: Request) {
   const avg_orders = Math.round((orders_count / avg_divisor) * 10) / 10;
 
   const selected = spot_filter ? spot_meta.find((s) => s.id === spot_filter) : null;
+  const writeoffs_to = writeoffs_money(state, to);
+  const writeoffs_before = from > '0000-00-00' ? writeoffs_money(state, prev_day(from)) : { sum: 0, count: 0 };
+  const period_writeoffs = {
+    sum: Math.max(0, writeoffs_to.sum - writeoffs_before.sum),
+    count: Math.max(0, writeoffs_to.count - writeoffs_before.count),
+  };
 
   let returns: retention_stats | null = null;
+  let analytics: sales_analytics | null = null;
   try {
     const [identity, contacts] = await Promise.all([load_identity_orders(), crm_contact_keys()]);
     const phones = await profile_phones(
@@ -540,8 +750,20 @@ export async function GET(request: Request) {
       as_of,
       contacts
     );
+    analytics = build_sales_analytics({
+      orders: scoped_identity,
+      menu_by_id,
+      phone_by_user: phones,
+      start_ms: start.getTime(),
+      end_ms: end.getTime(),
+      orders_count,
+      revenue_total,
+      cups_total,
+      writeoffs: period_writeoffs,
+    });
   } catch {
     returns = null;
+    analytics = null;
   }
 
   return NextResponse.json(
@@ -565,6 +787,7 @@ export async function GET(request: Request) {
       by_day,
       rhythm,
       returns,
+      analytics,
       money: Object.fromEntries(Object.entries(money).map(([k, v]) => [k, Math.round(v)])),
       unmatched: [...unmatched.values()].sort((a, b) => b.qty - a.qty),
     },

@@ -579,7 +579,7 @@ function to_card(item: menu_item): menu_card {
     hot: Boolean(item.hot),
     siteCold: Boolean(item.cold),
     siteHot: Boolean(item.hot),
-    limited: Boolean(item.badge_text),
+    limited: item.stock_limited === true,
     combo: is_combo(item.id, weight, combo),
   };
 }
