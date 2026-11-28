@@ -8,6 +8,8 @@ import {
   upgrade_menu_store,
 } from '@/lib/menu-store';
 import { read_published_menu } from '@/lib/menu-catalog-server';
+import { read_finance_state } from '@/lib/finance/finance-server';
+import { with_recipe_compositions } from '@/lib/finance/menu-composition';
 import { default_promos } from '@/lib/promo-store';
 import {
   default_sidebar_interval_ms,
@@ -21,6 +23,11 @@ export const dynamic = 'force-dynamic';
 async function resolve_live_menu() {
   const stored = await read_published_menu();
   const store = upgrade_menu_store(stored);
+  try {
+    store.items = with_recipe_compositions(store.items, await read_finance_state());
+  } catch {
+    /* без склада остаётся опубликованный состав */
+  }
   return {
     items: apply_menu_item_badges(store.items),
     categories: store.categories,

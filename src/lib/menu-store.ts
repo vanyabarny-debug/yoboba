@@ -182,7 +182,7 @@ export const default_menu_items: menu_item[] = [
     recommendations: ['vanilny-milktea', 'original-black-led'],
   }),
   item('taro', 'таро', 450, WARM_DRINKS_CATEGORY, `${local('taro')}?v=20`, {
-    composition: 'пюре «таро», молоко, сироп, краситель, сырная шапка, тапиока',
+    composition: 'смесь «таро», молоко, сироп «ванильный», тапиока, вода, лёд',
     volumes: vols(450, 520),
     cold: true,
     hot: true,
@@ -214,7 +214,7 @@ export const default_menu_items: menu_item[] = [
     recommendations: ['kakao', 'original-black-led'],
   }),
   item('medovy-tykvenny-latte', 'медовый тыквенный латте', 450, WARM_DRINKS_CATEGORY, `${local('medovy-tykvenny-latte')}?v=5`, {
-    composition: 'тыквенное пюре, молоко, сироп, краситель, сырная шапка, тапиока',
+    composition: 'концентрат тыквы, молоко, сироп медовый, тапиока, сырная шапка',
     volumes: vols(450, 520),
     cold: false,
     hot: true,
@@ -595,10 +595,7 @@ export function merge_menu_item_catalog(items: menu_item[], removed_ids: Iterabl
       has_toppings: typeof item.has_toppings === 'boolean' ? item.has_toppings : fallback.has_toppings,
       cold: typeof item.cold === 'boolean' ? item.cold : fallback.cold,
       hot: typeof item.hot === 'boolean' ? item.hot : fallback.hot,
-      composition:
-        item.id === 'taro' || item.id === 'medovy-tykvenny-latte'
-          ? fallback.composition
-          : (item.composition ?? fallback.composition),
+      composition: item.composition?.trim() ? item.composition : fallback.composition,
       nutrition: item.nutrition ?? fallback.nutrition,
       combo: item.combo ?? fallback.combo,
     };

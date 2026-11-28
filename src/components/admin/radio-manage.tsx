@@ -152,7 +152,7 @@ export default function RadioManage() {
     <AdminShell>
       <h1 className="font-heading-soft text-xl text-neutral-900">музыка</h1>
       <p className="mt-1 text-sm text-neutral-500">
-        в источник попадает ролик по ссылке или свой файл. касса скачивает запись на устройство и играет уже оттуда.
+        каждая ссылка или файл — своя дорожка. касса скачивает каждую на устройство и играет уже оттуда.
       </p>
 
       <form onSubmit={(e) => void add_link(e)} className="mt-6 max-w-xl rounded-2xl border border-neutral-200 bg-white p-5">

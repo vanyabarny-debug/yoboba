@@ -139,6 +139,7 @@ function pick_http(raw: string) {
   return null;
 }
 
+/** одна ссылка = одна дорожка. плейлист и главы не раскладываем */
 export async function list_source_entries(
   page_url: string,
   signal?: AbortSignal

@@ -135,6 +135,7 @@ export default function CashierRadio({ hours }: { hours?: spot_hours | null }) {
   const [error, set_error] = useState('');
   const [hint, set_hint] = useState('');
   const [title, set_title] = useState('');
+  const [place, set_place] = useState({ at: 1, total: 0 });
   const duration_ref = useRef(0);
   hours_ref.current = hours ?? null;
 
@@ -144,6 +145,7 @@ export default function CashierRadio({ hours }: { hours?: spot_hours | null }) {
     duration_ref.current = next;
     set_duration(next);
     set_title(track?.title?.trim() || '');
+    set_place({ at: tracks.length ? index + 1 : 0, total: tracks.length });
   }
 
   function arm_sound() {
@@ -388,6 +390,18 @@ export default function CashierRadio({ hours }: { hours?: spot_hours | null }) {
 
   function skip(dir: -1 | 1) {
     arm_sound();
+    const tracks = tracks_ref.current;
+    if (tracks.length > 1) {
+      index_ref.current = (index_ref.current + dir + tracks.length) % tracks.length;
+      remember_duration(tracks);
+      target_ref.current = 0;
+      set_shown(0);
+      if (mode_ref.current === 'stopped') return;
+      mode_ref.current = 'playing';
+      set_mode('playing');
+      void play_from(0, false);
+      return;
+    }
     const length = duration_ref.current;
     const at = shown + dir * skip_sec;
     if (dir < 0 && shown < 1) return;
@@ -438,8 +452,9 @@ export default function CashierRadio({ hours }: { hours?: spot_hours | null }) {
 
   const max = duration > 0 ? duration : 0;
   const knob = max ? Math.min(shown, max) : 0;
-  const can_back = shown >= 1;
-  const can_forward = !max || shown < max - 1;
+  const many = place.total > 1;
+  const can_back = many || shown >= 1;
+  const can_forward = many || !max || shown < max - 1;
   const tone = mode === 'playing' ? live : idle;
   const arrow = (on: boolean) =>
     `grid h-10 w-10 appearance-none place-items-center rounded-full border-0 bg-transparent shadow-none disabled:bg-transparent ${on ? 'text-current' : 'text-current/35'}`;
@@ -453,7 +468,7 @@ export default function CashierRadio({ hours }: { hours?: spot_hours | null }) {
       <div className="flex min-h-0 flex-1 items-center justify-center gap-1 px-2">
         <button
           type="button"
-          aria-label="назад"
+          aria-label={many ? 'предыдущая композиция' : 'назад'}
           disabled={!can_back}
           onClick={() => skip(-1)}
           className={arrow(can_back)}
@@ -465,7 +480,7 @@ export default function CashierRadio({ hours }: { hours?: spot_hours | null }) {
         </button>
         <button
           type="button"
-          aria-label="вперёд"
+          aria-label={many ? 'следующая композиция' : 'вперёд'}
           disabled={!can_forward}
           onClick={() => skip(1)}
           className={arrow(can_forward)}
@@ -474,7 +489,7 @@ export default function CashierRadio({ hours }: { hours?: spot_hours | null }) {
         </button>
       </div>
       <div className="shrink-0 px-2.5 pb-2">
-        {createElement(FloatingTitle, { text: title })}
+        {createElement(FloatingTitle, { text: many ? `${place.at}/${place.total}  ${title}` : title })}
         {error || hint ? <p className="mb-1 truncate text-left text-[10px] opacity-70">{error || hint}</p> : null}
         <input
           type="range"
