@@ -204,6 +204,16 @@ export function is_station_prep(m: { id: string; name?: string }) {
   return /заварен|сварен/.test(n);
 }
 
+/** стаканы, крышки, плёнка, трубочки — всегда штуки, не граммы и не килограммы */
+export function material_is_piece_pack(m: { id?: string; name?: string; category?: string }) {
+  const cat = (m.category || '').toLowerCase();
+  if (cat === 'packaging' || cat === 'retail') return true;
+  const id = (m.id || '').toLowerCase();
+  const n = (m.name || '').toLowerCase().replace(/ё/g, 'е');
+  if (id === 'lid' || id === 'film' || id === 'straw' || id.startsWith('cup_')) return true;
+  return /стакан|крышк|пленк|трубоч/.test(n);
+}
+
 /** полка по названию. упаковка и готовая еда остаются отдельными: это не ингредиент напитка. */
 export function classify_material(m: { id: string; name?: string }): string {
   const id = m.id.toLowerCase();
@@ -2226,7 +2236,11 @@ export function normalize_finance_state(raw: unknown): finance_state {
       : shelves_ready && STOCK_SHELF_IDS.has(m.category)
         ? m.category
         : classify_material(m);
-    const next = cat === m.category ? m : { ...m, category: cat };
+    let next = cat === m.category ? m : { ...m, category: cat };
+    if (material_is_piece_pack(next) && next.unit !== 'pcs') {
+      next = { ...next, unit: 'pcs' };
+      delete next.tareWeight;
+    }
     if (!material_is_free(next)) return next;
     const free = { ...next, costPerUnit: 0 };
     delete free.minStock;

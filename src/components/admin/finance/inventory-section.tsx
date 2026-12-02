@@ -1268,14 +1268,26 @@ export default function InventorySection({ state: full, set_state: set_full, sav
   });
 
   function update_material(id: string, patch: Partial<material>) {
-    set_state((prev) => ({ ...prev, materials: prev.materials.map((m) => (m.id === id ? { ...m, ...patch } : m)) }));
+    set_state((prev) => ({
+      ...prev,
+      materials: prev.materials.map((m) => {
+        if (m.id !== id) return m;
+        const next = { ...m, ...patch };
+        if ((next.category === 'packaging' || next.category === 'retail') && next.unit !== 'pcs') {
+          next.unit = 'pcs';
+          delete next.tareWeight;
+        }
+        return next;
+      }),
+    }));
   }
 
   function add_material(cat_id: string) {
     const id = new_id('mat');
+    const unit = cat_id === 'packaging' || cat_id === 'retail' ? 'pcs' : 'kg';
     set_state((prev) => ({
       ...prev,
-      materials: [...prev.materials, { id, name: '', category: cat_id, unit: 'kg', costPerUnit: 0 }],
+      materials: [...prev.materials, { id, name: '', category: cat_id, unit, costPerUnit: 0 }],
     }));
     if (stock_category !== 'все' && stock_category !== cat_id) set_stock_category(cat_id);
     focus_mat.current = id;
@@ -2788,7 +2800,13 @@ function ReceiptForm({
                           <button
                             key={c.id}
                             type="button"
-                            onClick={() => patch(r.key, (row) => ({ ...row, newCategory: c.id }))}
+                            onClick={() =>
+                              patch(r.key, (row) => ({
+                                ...row,
+                                newCategory: c.id,
+                                ...(c.id === 'packaging' || c.id === 'retail' ? { packUnit: 'pcs' as const } : {}),
+                              }))
+                            }
                             className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ${
                               active ? 'bg-neutral-900 text-white' : 'border border-neutral-200 bg-white text-neutral-600'
                             }`}

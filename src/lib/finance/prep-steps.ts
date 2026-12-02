@@ -288,9 +288,10 @@ export function attach_prep_howto(
     const make = raw.map((step) => {
       const qty = k > 0 ? Math.round(step.qty * k * 10) / 10 : step.qty;
       const mat = step.materialId ? by_id.get(step.materialId) : undefined;
+      const unit = unit_label_for_material(mat) || 'г';
       const plain =
         qty > 0
-          ? `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(qty)} г`
+          ? `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(qty)} ${unit}`
           : '';
       return {
         id: step.id,
@@ -307,9 +308,10 @@ export function cook_steps_view(steps: prep_step[], materials: material[]): cook
   const by_id = new Map(materials.map((m) => [m.id, m]));
   return steps.map((s) => {
     const mat = s.materialId ? by_id.get(s.materialId) : undefined;
+    const unit = unit_label_for_material(mat) || 'г';
     const plain =
       s.qty > 0
-        ? `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(Math.round(s.qty * 10) / 10)} г`
+        ? `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(Math.round(s.qty * 10) / 10)} ${unit}`
         : '';
     return {
       id: s.id,
