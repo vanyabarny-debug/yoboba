@@ -20,12 +20,65 @@ import {
   record_order_stock,
   release_order_stock,
 } from '@/lib/finance/order-stock';
+import { bind_spot } from '@/lib/finance/model';
+import { read_finance_state } from '@/lib/finance/finance-server';
+import { staff_unit_cost } from '@/lib/finance/staff-cost';
+import { read_published_menu } from '@/lib/menu-catalog-server';
+import { upgrade_menu_store } from '@/lib/menu-store';
 import {
   read_student_status,
   set_student_verified,
   staff_actor_name,
 } from '@/lib/student-server';
 import { guest_level } from '@/lib/guest-rank';
+import type { guest_purchases } from '@/lib/types';
+
+function purchases_from_orders(
+  rows: {
+    created_at: string;
+    status: string;
+    items: { quantity?: number; kind?: string; menu_id?: string; category?: string }[];
+  }[]
+): guest_purchases {
+  const sale = rows.filter((row) =>
+    (row.items || []).some((item) => item.kind !== 'staff')
+  );
+  const by_menu: Record<string, number> = {};
+  const by_category: Record<string, number> = {};
+  const cups = sale.reduce(
+    (sum, row) =>
+      sum +
+      (row.items || []).reduce((n, item) => {
+        if (item.kind === 'staff') return n;
+        const qty = Math.max(0, Number(item.quantity) || 0);
+        if (item.menu_id) by_menu[item.menu_id] = (by_menu[item.menu_id] ?? 0) + qty;
+        if (item.category) {
+          const cat = item.category.trim().toLowerCase();
+          if (cat) by_category[cat] = (by_category[cat] ?? 0) + qty;
+        }
+        return n + qty;
+      }, 0),
+    0
+  );
+  const times = sale
+    .map((row) => new Date(row.created_at).getTime())
+    .filter((n) => Number.isFinite(n))
+    .sort((a, b) => a - b);
+  const first = times[0] ?? null;
+  const last = times[times.length - 1] ?? null;
+  const days = (t: number | null) =>
+    t == null ? 0 : Math.max(0, Math.floor((Date.now() - t) / 86_400_000));
+  return {
+    orders: sale.length,
+    cups,
+    first_at: first ? new Date(first).toISOString() : null,
+    last_at: last ? new Date(last).toISOString() : null,
+    days_since_first: days(first),
+    days_since_last: days(last),
+    by_menu,
+    by_category,
+  };
+}
 
 async function is_staff() {
   const store = await cookies();
@@ -137,6 +190,24 @@ async function customer_payload(profile: {
     student_verified_by: student.student_verified_by || profile.student_verified_by || null,
     student_expires_at: student.student_expires_at || null,
   };
+  const history = await orders_for_guest(profile.id, profile.phone);
+  let level = null;
+  try {
+    const row = guest_level(history);
+    level = {
+      rank: row.rank,
+      type_name: row.type_name,
+      color: row.color,
+      weight: row.weight,
+      who: row.who,
+      rush: row.rush,
+      cooling: row.cooling,
+      fresh: row.fresh,
+      days_since: row.days_since,
+    };
+  } catch {
+    level = null;
+  }
   return {
     id: profile.id,
     name: (profile.name || '').trim() || null,
@@ -144,7 +215,8 @@ async function customer_payload(profile: {
     bonus_balance: profile.bonus_balance ?? 0,
     ...merged,
     student_verified: is_student_discount_active(merged),
-    level: await level_for_guest(profile.id, profile.phone),
+    level,
+    purchases: purchases_from_orders(history),
   };
 }
 
@@ -494,7 +566,7 @@ export async function POST(request: Request) {
 
   const staff = Boolean(body.staff);
   const discount = staff ? null : parse_discount(body.discount);
-  const items: order_item[] = (() => {
+  const items: order_item[] = await (async () => {
     const configured = raw_items.map((row) => {
       const m = menu.get(row.menu_id);
       const qty = Math.max(1, Math.round(Number(row.quantity) || 1));
@@ -516,8 +588,43 @@ export async function POST(request: Request) {
         ...combo,
       };
     });
-    const lines = configured.map((c) => ({
-      unit: student_line_price(c.configured_unit, { category: c.category, menu_id: c.menu_id }, student_verified && !staff),
+
+    let staff_costs: number[] | null = null;
+    if (staff) {
+      try {
+        const [finance, menu_store] = await Promise.all([
+          read_finance_state(),
+          read_published_menu(),
+        ]);
+        const menu_items = upgrade_menu_store(menu_store).items;
+        const view = bind_spot(finance, spot_id);
+        staff_costs = configured.map((c) =>
+          staff_unit_cost(
+            view,
+            {
+              menu_id: c.menu_id,
+              name: c.name,
+              volume: c.volume,
+              price: c.configured_unit,
+              ...(c.combo_components?.length ? { combo_components: c.combo_components } : {}),
+            },
+            menu_items
+          )
+        );
+      } catch (e) {
+        console.error('staff cost', e instanceof Error ? e.message : e);
+        staff_costs = configured.map(() => 0);
+      }
+    }
+
+    const lines = configured.map((c, i) => ({
+      unit: staff
+        ? staff_costs?.[i] ?? 0
+        : student_line_price(
+            c.configured_unit,
+            { category: c.category, menu_id: c.menu_id },
+            student_verified
+          ),
       qty: c.quantity,
     }));
     return configured.map((c, i) => {

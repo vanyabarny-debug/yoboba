@@ -1,3 +1,4 @@
+import { normalize_promo_pos } from '@/lib/promo-rules';
 import type { promo_banner } from '@/lib/types';
 import { schedule_publish_catalog } from '@/lib/published-client';
 
@@ -10,7 +11,7 @@ import {
   standard_promo_vignette,
 } from '@/lib/promo-image-vignette';
 
-export const promo_store_version = 46;
+export const promo_store_version = 48;
 
 const storage_key = 'yoboba_promo_store';
 const update_event = 'yoboba-promo-update';
@@ -179,6 +180,8 @@ function merge_with_code_defaults(parsed: promo_store): promo_store {
       if (def.title_layout) merged.title_layout = def.title_layout;
       if (def.image_vignette !== undefined) merged.image_vignette = def.image_vignette;
     }
+    const pos = prev.pos || def.pos;
+    if (pos) merged.pos = normalize_promo_pos(pos);
     return merged;
   }
 

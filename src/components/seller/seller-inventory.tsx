@@ -2,8 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import InventoryCount from '@/components/admin/finance/inventory-count';
+import { ReceiptOverlay, type receipt_submit } from '@/components/admin/finance/receipt-form';
+import MenuVisibilityCard from '@/components/seller/menu-visibility-card';
 import {
   base_unit,
+  default_stock_categories,
   format_base_qty,
   format_rub,
   type material,
@@ -146,6 +149,10 @@ export default function SellerInventory({
     portionG: '',
   });
   const [prep_busy, set_prep_busy] = useState(false);
+  const [menu_sheet_open, set_menu_sheet_open] = useState(false);
+  const [receipt_open, set_receipt_open] = useState(false);
+  const [receipt_for, set_receipt_for] = useState<string | null>(null);
+  const [receipt_busy, set_receipt_busy] = useState(false);
 
   const setters = useMemo(
     () => ({
@@ -222,10 +229,12 @@ export default function SellerInventory({
           must_count ||
           Boolean(edit) ||
           Boolean(writeoff) ||
-          Boolean(prep_edit))
+          Boolean(prep_edit) ||
+          menu_sheet_open ||
+          receipt_open)
     );
     return () => on_nav_depth?.(false);
-  }, [count_open, must_count, edit, writeoff, prep_edit, on_nav_depth, active]);
+  }, [count_open, must_count, edit, writeoff, prep_edit, menu_sheet_open, receipt_open, on_nav_depth, active]);
 
   const visible = useMemo(() => {
     return rows.filter((r) => {
@@ -292,6 +301,35 @@ export default function SellerInventory({
     apply_payload(body ?? {}, setters);
   }
 
+  function open_receipt(materialId?: string) {
+    if (must_count) return;
+    set_receipt_for(materialId || null);
+    set_receipt_open(true);
+    set_error('');
+  }
+
+  async function save_receipt(lines: receipt_submit[]) {
+    const res = await fetch('/api/seller/stock', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: stock_payload({ kind: 'receipt', lines }),
+    });
+    const body = (await res.json().catch(() => null)) as {
+      error?: string;
+      must_count?: boolean;
+      categories?: public_cat[];
+      rows?: public_row[];
+      money?: stock_money | null;
+      lost?: number;
+      writeoffs_sum?: number;
+      writeoffs_count?: number;
+      prep_stations?: prep_station_view[];
+    } | null;
+    if (!res.ok) throw new Error(body?.error || 'не удалось оприходовать');
+    apply_payload(body ?? {}, setters);
+  }
+
   async function save_inventory(
     facts: { materialId: string; qty: number }[],
     tares?: { materialId: string; tare: number }[]
@@ -320,13 +358,14 @@ export default function SellerInventory({
     <div className="flex h-full min-h-0 flex-col gap-2">
       {spot_label ? <p className="shrink-0 text-xs text-neutral-500">склад · {spot_label}</p> : null}
       <div className="flex shrink-0 items-center gap-2">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => set_query(e.target.value)}
-          placeholder="найти позицию"
-          className="h-9 min-w-0 flex-1 rounded-xl border border-neutral-200 bg-white px-3 text-sm outline-none placeholder:text-neutral-400 focus:border-accent/40"
-        />
+        <button
+          type="button"
+          disabled={must_count}
+          onClick={() => open_receipt()}
+          className="h-9 shrink-0 rounded-xl bg-accent px-3 text-sm font-medium text-white disabled:opacity-40"
+        >
+          + поставка
+        </button>
         <button
           type="button"
           onClick={() => set_count_open(true)}
@@ -334,6 +373,13 @@ export default function SellerInventory({
         >
           инвентаризация
         </button>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => set_query(e.target.value)}
+          placeholder="найти позицию"
+          className="h-9 min-w-0 flex-1 rounded-xl border border-neutral-200 bg-white px-3 text-sm outline-none placeholder:text-neutral-400 focus:border-accent/40"
+        />
       </div>
 
       <div className="flex shrink-0 gap-1.5 overflow-x-auto pb-0.5">
@@ -435,7 +481,9 @@ export default function SellerInventory({
       {error ? <p className="text-sm text-red-500">{error}</p> : null}
       {loading ? <p className="text-sm text-neutral-400">загрузка склада…</p> : null}
 
-      <ul className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-neutral-200 bg-white">
+      <MenuVisibilityCard query={query} on_open_change={set_menu_sheet_open} />
+
+      <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-2xl border border-neutral-200 bg-white">
         {!loading && visible.length === 0 ? (
           <li className="px-4 py-10 text-center text-sm text-neutral-400">пусто</li>
         ) : (
@@ -453,7 +501,16 @@ export default function SellerInventory({
                 />
                 <span className="min-w-0 flex-1 truncate text-sm text-neutral-900">
                   {row.name}
-                  {row.needsPrice ? <span className="ml-1 text-[11px] text-amber-700">нет поставки</span> : null}
+                  {row.needsPrice ? (
+                    <button
+                      type="button"
+                      disabled={must_count}
+                      onClick={() => open_receipt(row.id)}
+                      className="ml-1 text-[11px] font-semibold text-amber-700 disabled:opacity-40"
+                    >
+                      нет поставки
+                    </button>
+                  ) : null}
                 </span>
                 <button
                   type="button"
@@ -488,6 +545,32 @@ export default function SellerInventory({
           })
         )}
       </ul>
+
+      <ReceiptOverlay
+        open={active && receipt_open}
+        key={receipt_for || 'new'}
+        z={90}
+        busy={receipt_busy}
+        initial_material_id={receipt_for}
+        materials={rows.map(as_material).filter((m) => m.name.trim())}
+        categories={cats.length ? (cats as stock_category[]) : default_stock_categories}
+        on_close={() => {
+          if (receipt_busy) return;
+          set_receipt_open(false);
+          set_receipt_for(null);
+        }}
+        on_submit={(lines) => {
+          if (receipt_busy) return;
+          set_receipt_busy(true);
+          save_receipt(lines)
+            .then(() => {
+              set_receipt_open(false);
+              set_receipt_for(null);
+            })
+            .catch((err) => set_error(err instanceof Error ? err.message : 'ошибка'))
+            .finally(() => set_receipt_busy(false));
+        }}
+      />
 
       {active && (count_open || must_count) && (
         <InventoryCount

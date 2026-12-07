@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { pickup_slot } from '@/lib/kitchen-queue';
 import { SHEET_ANIM_MS, SHEET_OPEN_DELAY_MS } from '@/lib/drawer-ui';
 
@@ -13,6 +13,12 @@ type props = {
   on_confirm: (pickup_at: string, label: string) => void;
 };
 
+const SLOTS_TIMEOUT_MS = 12_000;
+
+function cart_fingerprint(lines: cart_line[]) {
+  return lines.map((l) => `${l.menu_id}:${l.quantity}`).join('|');
+}
+
 export default function PickupSlotPicker({ open, cart_lines, on_close, on_confirm }: props) {
   const [slots, set_slots] = useState<pickup_slot[]>([]);
   const [loading, set_loading] = useState(false);
@@ -20,6 +26,8 @@ export default function PickupSlotPicker({ open, cart_lines, on_close, on_confir
   const [selected, set_selected] = useState<string | null>(null);
   const [sheet_visible, set_sheet_visible] = useState(false);
   const [sheet_open, set_sheet_open] = useState(false);
+  const [reload_tick, set_reload_tick] = useState(0);
+  const fetch_gen = useRef(0);
 
   const [was_open, set_was_open] = useState(false);
   if (was_open !== open) {
@@ -40,35 +48,59 @@ export default function PickupSlotPicker({ open, cart_lines, on_close, on_confir
     return () => window.clearTimeout(timer);
   }, [open, sheet_visible]);
 
-  const [slots_for, set_slots_for] = useState<{ open: boolean; cart_lines: typeof cart_lines } | null>(null);
-  if (slots_for?.open !== open || slots_for.cart_lines !== cart_lines) {
-    set_slots_for({ open, cart_lines });
-    if (open && cart_lines.length > 0) {
-      set_loading(true);
-      set_error('');
-    }
-  }
+  const cart_key = cart_fingerprint(cart_lines);
 
   useEffect(() => {
     if (!open || cart_lines.length === 0) return;
+
+    const gen = ++fetch_gen.current;
+    const ac = new AbortController();
+    const timer = window.setTimeout(() => ac.abort(), SLOTS_TIMEOUT_MS);
+
+    set_loading(true);
+    set_error('');
+
     fetch('/api/kitchen/slots', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ cart_lines }),
+      signal: ac.signal,
     })
-      .then((r) => r.json())
-      .then((body: { slots?: pickup_slot[]; error?: string }) => {
-        if (body.error) {
-          set_error(body.error);
+      .then(async (r) => {
+        const body = (await r.json()) as { slots?: pickup_slot[]; error?: string };
+        if (gen !== fetch_gen.current) return;
+        if (!r.ok || body.error) {
+          set_error(body.error || 'не удалось рассчитать время');
+          set_slots([]);
+          set_selected(null);
           return;
         }
         const next = body.slots ?? [];
         set_slots(next);
         set_selected(next[0]?.at ?? null);
       })
-      .catch(() => set_error('не удалось рассчитать время'))
-      .finally(() => set_loading(false));
-  }, [open, cart_lines]);
+      .catch((err: unknown) => {
+        if (gen !== fetch_gen.current) return;
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          set_error('слишком долго считаем слоты — попробуйте ещё раз');
+        } else {
+          set_error('не удалось рассчитать время');
+        }
+        set_slots([]);
+        set_selected(null);
+      })
+      .finally(() => {
+        if (gen === fetch_gen.current) set_loading(false);
+        window.clearTimeout(timer);
+      });
+
+    return () => {
+      ac.abort();
+      window.clearTimeout(timer);
+    };
+    // cart_key — стабильный отпечаток состава; сам массив с родителя может быть новым каждый рендер
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, cart_key, reload_tick]);
 
   if (!sheet_visible && !open) return null;
 
@@ -96,7 +128,18 @@ export default function PickupSlotPicker({ open, cart_lines, on_close, on_confir
 
         <div className="px-5 py-4 max-h-[50vh] overflow-y-auto">
           {loading && <p className="text-sm text-neutral-400">считаем слоты…</p>}
-          {error && <p className="text-sm text-red-500">{error}</p>}
+          {error && (
+            <div className="space-y-3">
+              <p className="text-sm text-red-500">{error}</p>
+              <button
+                type="button"
+                onClick={() => set_reload_tick((n) => n + 1)}
+                className="rounded-xl border border-neutral-200 px-3 py-2 text-sm font-medium text-neutral-700"
+              >
+                посчитать ещё раз
+              </button>
+            </div>
+          )}
           {!loading && !error && (
             <ul className="space-y-2">
               {slots.map((slot) => {

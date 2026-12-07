@@ -599,7 +599,7 @@ export async function GET(request: Request) {
           let best_diff = Infinity;
           for (const k of size_keys) {
             const menu_price = menu_price_for_size(item, k);
-            // себе пробивается за половину цены — размер всё равно тот, что в меню
+            // себе раньше было −50%, сейчас себестоимость; размер всё равно из меню
             const diff = Math.min(Math.abs(menu_price - price), Math.abs(menu_price - price * 2));
             if (diff < best_diff) {
               best = k;

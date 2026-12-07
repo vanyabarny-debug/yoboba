@@ -321,6 +321,10 @@ export default function HomeClient({
   const [order_gate_open, set_order_gate_open] = useState(false);
   const [phone_gate_open, set_phone_gate_open] = useState(false);
   const [pickup_picker_open, set_pickup_picker_open] = useState(false);
+  /** снимок корзины на момент открытия слотов — без нового массива на каждый рендер родителя */
+  const [slot_cart_lines, set_slot_cart_lines] = useState<
+    { menu_id: string; name: string; quantity: number }[]
+  >([]);
   const [as_gift, set_as_gift] = useState(false);
   const [gift_open, set_gift_open] = useState(false);
   const [gift_items, set_gift_items] = useState<order_item[]>([]);
@@ -506,6 +510,22 @@ export default function HomeClient({
     }
   }
 
+  function slot_lines_from_cart(lines: cart_line[]) {
+    return lines.map((l) => ({
+      menu_id: l.item.id,
+      name: l.item.name,
+      quantity: l.quantity,
+    }));
+  }
+
+  function slot_lines_from_gift(next: gift) {
+    return next.items.map((l) => ({
+      menu_id: l.menu_id,
+      name: l.name,
+      quantity: l.quantity,
+    }));
+  }
+
   function start_claim_gift(next: gift) {
     set_claiming_gift(next);
     if (!is_logged_in) {
@@ -517,11 +537,13 @@ export default function HomeClient({
       set_phone_gate_open(true);
       return;
     }
+    set_slot_cart_lines(slot_lines_from_gift(next));
     set_pickup_picker_open(true);
   }
 
   function open_pickup_picker() {
     if (cart_lines.length === 0) return;
+    set_slot_cart_lines(slot_lines_from_cart(cart_lines));
     set_pickup_picker_open(true);
   }
 
@@ -1265,6 +1287,7 @@ export default function HomeClient({
       return;
     }
     if (action.type === 'claim_gift') {
+      if (claiming_gift) set_slot_cart_lines(slot_lines_from_gift(claiming_gift));
       set_pickup_picker_open(true);
       return;
     }
@@ -1282,6 +1305,7 @@ export default function HomeClient({
       return;
     }
     if (action?.type === 'claim_gift') {
+      if (claiming_gift) set_slot_cart_lines(slot_lines_from_gift(claiming_gift));
       set_pickup_picker_open(true);
       return;
     }
@@ -2038,17 +2062,7 @@ export default function HomeClient({
 
       {!is_admin_edit && createElement(PickupSlotPicker, {
         open: pickup_picker_open,
-        cart_lines: claiming_gift
-          ? claiming_gift.items.map((l) => ({
-              menu_id: l.menu_id,
-              name: l.name,
-              quantity: l.quantity,
-            }))
-          : cart_lines.map((l) => ({
-              menu_id: l.item.id,
-              name: l.item.name,
-              quantity: l.quantity,
-            })),
+        cart_lines: slot_cart_lines,
         on_close: () => {
           set_pickup_picker_open(false);
           set_claiming_gift(null);

@@ -89,15 +89,31 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'неверное время выдачи' }, { status: 400 });
   }
 
-  const [menu_by_id, active_orders] = await Promise.all([
-    load_menu_map(),
-    load_active_orders(),
-  ]);
   const cart_lines = items.map((i) => ({
     menu_id: i.menu_id,
     name: i.name,
     quantity: i.quantity,
   }));
+
+  let menu_by_id: Awaited<ReturnType<typeof load_menu_map>>;
+  let active_orders: Awaited<ReturnType<typeof load_active_orders>> = [];
+  try {
+    const loaded = await Promise.all([
+      load_menu_map(),
+      Promise.race([
+        load_active_orders(),
+        new Promise<Awaited<ReturnType<typeof load_active_orders>>>((resolve) =>
+          setTimeout(() => resolve([]), 8_000)
+        ),
+      ]),
+    ]);
+    menu_by_id = loaded[0];
+    active_orders = loaded[1];
+  } catch (e) {
+    console.error('orders POST kitchen load', e instanceof Error ? e.message : e);
+    menu_by_id = await load_menu_map().catch(() => new Map());
+    active_orders = [];
+  }
 
   const admin = create_service_client();
   const { data: profile } = await admin
@@ -127,17 +143,20 @@ export async function POST(request: Request) {
     ((user.user_metadata as { name?: string } | undefined)?.name || '').trim() ||
     'гость';
 
-  const feasible = is_pickup_feasible({
-    active_orders,
-    menu_by_id,
-    cart_lines,
-    pickup_at,
-  });
-  if (!feasible) {
-    return NextResponse.json(
-      { error: 'это время уже занято — выберите другой слот' },
-      { status: 409 }
-    );
+  // пустая очередь при таймауте — не режем гостя; иначе проверяем занятость слота
+  if (active_orders.length) {
+    const feasible = is_pickup_feasible({
+      active_orders,
+      menu_by_id,
+      cart_lines,
+      pickup_at,
+    });
+    if (!feasible) {
+      return NextResponse.json(
+        { error: 'это время уже занято — выберите другой слот' },
+        { status: 409 }
+      );
+    }
   }
 
   const student = await read_student_status({ user_id: user.id, phone: profile_phone });
@@ -300,22 +319,25 @@ export async function POST(request: Request) {
   }
 
   const order_id = String((data as { id?: string }).id || '');
-  await record_order_stock({
+  // склад и алерт кассиру — фоном: гость уже получил заказ, очередь finance не должна держать ответ
+  void record_order_stock({
     orderId: order_id,
     items: priced_items,
     kind: 'sale',
     spotId: spot_id,
     mode: 'soft_prep',
-  });
+  }).catch((e) => console.error('record_order_stock', order_id, e instanceof Error ? e.message : e));
 
   if (prep_warnings.length && order_id) {
-    try {
-      const view = bind_spot(await read_finance_state(), spot_id);
-      const messages = format_prep_cashier_alerts(view, prep_warnings);
-      if (messages.length) await save_order_prep_alert(order_id, messages);
-    } catch (e) {
-      console.error('prep_alert', e instanceof Error ? e.message : e);
-    }
+    void (async () => {
+      try {
+        const view = bind_spot(await read_finance_state(), spot_id);
+        const messages = format_prep_cashier_alerts(view, prep_warnings);
+        if (messages.length) await save_order_prep_alert(order_id, messages);
+      } catch (e) {
+        console.error('prep_alert', e instanceof Error ? e.message : e);
+      }
+    })();
   }
 
   await supabase.from('cart_items').delete().eq('user_id', user.id);

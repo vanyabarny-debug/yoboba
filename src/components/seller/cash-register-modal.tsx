@@ -4,6 +4,7 @@ import { createElement, useCallback, useEffect, useMemo, useRef, useState } from
 import { type level_mark } from '@/components/guest-level-mark';
 import { bills_icon, card_icon } from '@/components/pay-marks';
 import found_guest_card from '@/components/seller/found-guest-card';
+import GuestLookupField from '@/components/seller/guest-lookup-field';
 import PosQrScanner from '@/components/seller/pos-qr-scanner';
 import { calc_order_bonus, FREE_DRINK_BONUS_THRESHOLD } from '@/lib/cart-summary';
 import { gift_items_label } from '@/lib/gifts';
@@ -22,6 +23,14 @@ import { get_topping_portion_price_value } from '@/lib/product-details';
 import { read_json_response } from '@/lib/read-json-response';
 import { STUDENT_DISCOUNT_LABEL, student_line_price } from '@/lib/student-discount';
 import type { gift, order, order_item } from '@/lib/types';
+
+type staff_cost_line = {
+  menu_id: string;
+  name?: string;
+  volume?: string;
+  price?: number;
+  combo_components?: order_item['combo_components'];
+};
 
 type payment_method = 'cash' | 'card' | 'bonus';
 
@@ -111,6 +120,7 @@ export default function CashRegisterModal({
   const [code_draft, set_code_draft] = useState('');
   const [active_pickup_code, set_active_pickup_code] = useState<string | null>(null);
   const [scanner_open, set_scanner_open] = useState(false);
+  const [lookup_mode, set_lookup_mode] = useState<'phone' | 'qr'>('phone');
   const [customer, set_customer] = useState<found_customer | null>(null);
   const [lookup_gifts, set_lookup_gifts] = useState<gift[]>([]);
   const [gift_busy, set_gift_busy] = useState<string | null>(null);
@@ -118,6 +128,8 @@ export default function CashRegisterModal({
   const [error, set_error] = useState<string | null>(null);
   const [confirm_student, set_confirm_student] = useState(false);
   const [staff_drink, set_staff_drink] = useState(false);
+  const [staff_costs, set_staff_costs] = useState<number[] | null>(null);
+  const [staff_costs_busy, set_staff_costs_busy] = useState(false);
   const [discount, set_discount] = useState<pos_discount | null>(null);
   const [discount_open, set_discount_open] = useState(false);
   const [sold_draft, set_sold_draft] = useState('');
@@ -236,20 +248,72 @@ export default function CashRegisterModal({
   const items = useMemo(() => (order?.items || []) as order_item[], [order?.items]);
   const apply_student =
     !staff_drink && (Boolean(customer?.student_verified) || confirm_student);
+
+  useEffect(() => {
+    if (!staff_drink || !items.length) {
+      set_staff_costs(null);
+      set_staff_costs_busy(false);
+      return;
+    }
+    let cancelled = false;
+    set_staff_costs_busy(true);
+    const payload = {
+      spot_id: order?.spot_id || undefined,
+      items: items.map(
+        (item): staff_cost_line => ({
+          menu_id: item.menu_id,
+          name: item.name,
+          price: Number(item.list_price ?? item.price) || 0,
+          ...(item.volume ? { volume: item.volume } : {}),
+          ...(item.combo_components?.length ? { combo_components: item.combo_components } : {}),
+        })
+      ),
+    };
+    void fetch('/api/seller/staff-costs', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+      .then((r) => r.json())
+      .then((body: { costs?: number[] }) => {
+        if (cancelled) return;
+        set_staff_costs(Array.isArray(body.costs) ? body.costs : items.map(() => 0));
+      })
+      .catch(() => {
+        if (!cancelled) set_staff_costs(items.map(() => 0));
+      })
+      .finally(() => {
+        if (!cancelled) set_staff_costs_busy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [staff_drink, items, order?.spot_id]);
+
   const priced_lines = useMemo(
     () =>
-      items.map((item) => ({
-        unit: student_line_price(
-          Number(item.price) || 0,
-          { menu_id: item.menu_id },
-          apply_student
-        ),
+      items.map((item, index) => ({
+        unit: staff_drink
+          ? staff_costs?.[index] ?? 0
+          : student_line_price(
+              Number(item.list_price ?? item.price) || 0,
+              { menu_id: item.menu_id },
+              apply_student
+            ),
         qty: Math.max(0, Number(item.quantity) || 0),
       })),
-    [items, apply_student]
+    [items, apply_student, staff_drink, staff_costs]
   );
   const total = cart_total_after_discount(priced_lines, staff_drink ? null : discount, staff_drink);
-  const bar_total = priced_lines.reduce((s, line) => s + line.unit * line.qty, 0);
+  const bar_total = items.reduce((s, item) => {
+    const unit = student_line_price(
+      Number(item.list_price ?? item.price) || 0,
+      { menu_id: item.menu_id },
+      apply_student
+    );
+    return s + unit * Math.max(0, Number(item.quantity) || 0);
+  }, 0);
   const ticket = discount_label(staff_drink ? null : discount, staff_drink);
   const bonus_preview = staff_drink
     ? 0
@@ -409,8 +473,35 @@ export default function CashRegisterModal({
               <p className="text-xs uppercase tracking-wide text-neutral-500">
                 {ticket || (apply_student ? STUDENT_DISCOUNT_LABEL : 'к оплате')}
               </p>
-              <p className="text-4xl font-bold font-mono tabular-nums mt-1 text-neutral-900">
-                {method === 'bonus' ? '0 ₽' : `${due} ₽`}
+              <p className="mt-1 flex items-baseline justify-center gap-3">
+                {!staff_drink ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      set_discount_open((on) => {
+                        const next = !on;
+                        if (next) {
+                          set_sold_draft(String(bar_total || ''));
+                          set_discount({ scope: 'check', kind: 'rub', value: 0, lines: [] });
+                        } else {
+                          set_discount(null);
+                          set_sold_draft('');
+                        }
+                        return next;
+                      });
+                    }}
+                    className={`bg-transparent p-0 text-sm transition-colors ${
+                      discount_open
+                        ? 'text-neutral-900'
+                        : 'text-neutral-400 hover:text-neutral-800 active:text-neutral-900'
+                    }`}
+                  >
+                    другая сумма
+                  </button>
+                ) : null}
+                <span className="text-4xl font-bold font-mono tabular-nums text-neutral-900">
+                  {method === 'bonus' ? '0 ₽' : `${due} ₽`}
+                </span>
               </p>
               {method === 'bonus' ? (
                 <p className="mt-1 text-xs font-semibold text-accent">
@@ -479,55 +570,32 @@ export default function CashRegisterModal({
 
             {!staff_drink ? (
               <>
-                <label className="block">
-                  <span className="text-xs text-neutral-500">код гостя (из приложения)</span>
-                  <div className="mt-1 flex items-center gap-2">
-                    <div className="flex flex-1 items-center gap-2 rounded-xl border border-neutral-200 px-3 py-2.5">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        value={code_draft}
-                        onChange={(e) => {
-                          const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
-                          set_code_draft(digits);
-                          set_active_pickup_code(null);
-                          set_error(null);
-                        }}
-                        placeholder="123456"
-                        className="w-full bg-transparent font-mono text-sm tracking-[0.2em] outline-none"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => set_scanner_open(true)}
-                      className="shrink-0 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs font-semibold text-neutral-700"
-                    >
-                      QR
-                    </button>
-                  </div>
-                </label>
-
-                <label className="block">
-                  <span className="text-xs text-neutral-500">или телефон гостя</span>
-                  <div className="mt-1 flex items-center gap-2 rounded-xl border border-neutral-200 px-3 py-2.5">
-                    <span className="text-sm text-neutral-400">+7</span>
-                    <input
-                      type="tel"
-                      inputMode="numeric"
-                      value={phone_draft}
-                      onChange={(e) => {
-                        set_phone_draft(format_phone_input(e.target.value));
-                        if (code_draft) {
-                          set_code_draft('');
-                          set_active_pickup_code(null);
-                        }
-                      }}
-                      placeholder="900 000-00-00"
-                      className="w-full bg-transparent text-sm outline-none"
-                    />
-                  </div>
-                </label>
+                <GuestLookupField
+                  mode={lookup_mode}
+                  on_mode={(next) => {
+                    set_lookup_mode(next);
+                    if (next === 'phone' && code_draft) {
+                      set_code_draft('');
+                      set_active_pickup_code(null);
+                    }
+                  }}
+                  phone={phone_draft}
+                  on_phone={(value) => {
+                    set_phone_draft(format_phone_input(value));
+                    if (code_draft) {
+                      set_code_draft('');
+                      set_active_pickup_code(null);
+                    }
+                  }}
+                  code={code_draft}
+                  on_code={(value) => {
+                    const digits = value.replace(/\D/g, '').slice(0, 6);
+                    set_code_draft(digits);
+                    set_active_pickup_code(null);
+                    set_error(null);
+                  }}
+                  on_scan={() => set_scanner_open(true)}
+                />
                 {customer ? (
                   createElement(found_guest_card, {
                     customer,
@@ -607,31 +675,15 @@ export default function CashRegisterModal({
             <div className="space-y-2 text-sm text-neutral-700">
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={staff_drink} onChange={toggle_staff} className="rounded" />
-                себе −50%
+                себе · себестоимость
+                {staff_drink && staff_costs_busy ? (
+                  <span className="text-[11px] text-neutral-400">считаем…</span>
+                ) : null}
               </label>
               {!staff_drink ? (
                 <div className="space-y-2">
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={discount_open}
-                      onChange={(e) => {
-                        const on = e.target.checked;
-                        set_discount_open(on);
-                        if (on) {
-                          set_sold_draft(String(bar_total || ''));
-                          set_discount({ scope: 'check', kind: 'rub', value: 0, lines: [] });
-                        } else {
-                          set_discount(null);
-                          set_sold_draft('');
-                        }
-                      }}
-                      className="rounded"
-                    />
-                    другая сумма
-                  </label>
                   {discount_open ? (
-                    <div className="ml-6 space-y-2">
+                    <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="text-xs text-neutral-500">
                           по меню {bar_total.toLocaleString('ru-RU')} ₽
@@ -787,7 +839,12 @@ export default function CashRegisterModal({
               <button
                 type="button"
                 disabled={
-                  method === 'cash' ? !can_confirm_cash || busy : method === 'bonus' ? !can_bonus || busy : busy
+                  (staff_drink && staff_costs_busy) ||
+                  (method === 'cash'
+                    ? !can_confirm_cash || busy
+                    : method === 'bonus'
+                      ? !can_bonus || busy
+                      : busy)
                 }
                 onClick={() => void confirm()}
                 className="flex-[1.4] rounded-xl bg-neutral-900 py-3.5 text-sm font-semibold text-white disabled:opacity-40"

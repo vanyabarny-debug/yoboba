@@ -13,7 +13,7 @@ import {
   get_item_volumes,
   get_nutrition,
   get_topping_name,
-  get_topping_portion_price_value,
+  get_item_topping_portion_price,
   resolve_volume_id,
 } from '@/lib/product-details';
 import { subscribe_site_content_store } from '@/lib/site-content-store';
@@ -251,7 +251,7 @@ export default function ProductDrawer({
   const topping_used = show_toppings ? topping : 0;
   const volume_used = show_volumes ? volume : undefined;
 
-  const topping_price = get_topping_portion_price_value();
+  const topping_price = active_item ? get_item_topping_portion_price(active_item) : 0;
 
   const full_unit = useMemo(() => {
     if (!active_item) return 0;

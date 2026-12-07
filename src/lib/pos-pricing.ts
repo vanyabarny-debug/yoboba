@@ -8,7 +8,8 @@ export type pos_discount = {
   lines: number[];
 };
 
-export const STAFF_DISCOUNT_PCT = 50;
+/** @deprecated больше не используем −50%; «себе» идёт по себестоимости */
+export const STAFF_DISCOUNT_PCT = 0;
 
 type priced_line = { unit: number; qty: number };
 
@@ -16,7 +17,11 @@ function round_rub(n: number) {
   return Math.max(0, Math.round(n));
 }
 
-/** цена за штуку после скидки кассира. себе → −50%. не поднимает цену выше unit. */
+/**
+ * цена за штуку после скидки кассира.
+ * себе: в lines.unit уже себестоимость — не трогаем.
+ * не поднимает цену выше unit.
+ */
 export function discounted_unit(
   lines: priced_line[],
   index: number,
@@ -25,7 +30,7 @@ export function discounted_unit(
 ): number {
   const line = lines[index];
   if (!line) return 0;
-  if (staff) return round_rub(line.unit * (1 - STAFF_DISCOUNT_PCT / 100));
+  if (staff) return round_rub(line.unit);
   if (!discount || discount.value <= 0) return round_rub(line.unit);
 
   const affected = (i: number) =>
@@ -68,11 +73,22 @@ export function parse_discount(raw: unknown): pos_discount | null {
 }
 
 export function discount_label(discount: pos_discount | null, staff: boolean) {
-  if (staff) return `себе · −${STAFF_DISCOUNT_PCT}%`;
+  if (staff) return 'себе · себестоимость';
   if (!discount || discount.value <= 0) return null;
   const where = discount.scope === 'check' ? 'на чек' : 'на позиции';
   if (discount.kind === 'pct') return `скидка ${discount.value}% ${where}`;
   return `скидка ${discount.value} ₽ ${where}`;
+}
+
+/** быстрый разбор бейджа акции вроде «−30%» / «-20%» → скидка на чек */
+export function discount_from_promo_badge(badge: string | null | undefined): pos_discount | null {
+  const raw = String(badge || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return null;
+  const m = raw.match(/[-−–]?\s*(\d+(?:[.,]\d+)?)\s*%/);
+  if (!m) return null;
+  const value = Number(String(m[1]).replace(',', '.'));
+  if (!(value > 0) || value > 100) return null;
+  return { scope: 'check', kind: 'pct', value, lines: [] };
 }
 
 /** сумма по меню у позиций, на которые действует скидка */

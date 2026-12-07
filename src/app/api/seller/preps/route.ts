@@ -18,6 +18,8 @@ import {
   apply_prep_batch_fact,
   apply_prep_batch_make,
   apply_prep_batch_writeoff,
+  apply_prep_recipe_create,
+  apply_prep_recipe_style,
   prep_batch_views,
 } from '@/lib/finance/prep-batches';
 
@@ -48,7 +50,11 @@ export async function GET(request: Request) {
     )
     .map((m) => ({ id: m.id, name: m.name, unit: base_unit_label(m.unit) }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-  return NextResponse.json({ preps: prep_batch_views(state), materials }, { headers: no_store });
+  const catalog = state.materials
+    .filter((m) => m.name.trim() && m.category !== 'packaging' && !is_prep_recipe_id(m.id))
+    .map((m) => ({ id: m.id, name: m.name, unit: base_unit_label(m.unit) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  return NextResponse.json({ preps: prep_batch_views(state), materials, catalog }, { headers: no_store });
 }
 
 type body = {
@@ -60,6 +66,11 @@ type body = {
   materialId?: unknown;
   qty?: unknown;
   note?: unknown;
+  name?: unknown;
+  yieldG?: unknown;
+  ingredients?: unknown;
+  color?: unknown;
+  shelfHours?: unknown;
 };
 
 export async function POST(request: Request) {
@@ -80,6 +91,22 @@ export async function POST(request: Request) {
   const recipeId = String(b.recipeId || '');
 
   function run(state: finance_state) {
+    if (b.kind === 'create') {
+      return apply_prep_recipe_create(state, {
+        name: b.name,
+        yieldG: b.yieldG,
+        ingredients: b.ingredients,
+        color: b.color,
+        shelfHours: b.shelfHours,
+      });
+    }
+    if (b.kind === 'style') {
+      return apply_prep_recipe_style(state, {
+        recipeId,
+        color: b.color,
+        shelfHours: b.shelfHours,
+      });
+    }
     if (b.kind === 'make') {
       return apply_prep_batch_make(state, {
         recipeId,
@@ -107,13 +134,19 @@ export async function POST(request: Request) {
 
   try {
     const saved = await mutate_finance_state<
-      { ok: false; error: string } | { ok: true; message: string; preps: ReturnType<typeof prep_batch_views> }
+      | { ok: false; error: string }
+      | { ok: true; message: string; recipeId?: string; preps: ReturnType<typeof prep_batch_views> }
     >((full) => {
       const result = run(bind_spot(full, spot));
       if (!result.ok) return { state: null, value: result };
       return {
         state: commit_spot(full, spot, result.state),
-        value: { ok: true as const, message: result.message, preps: prep_batch_views(result.state) },
+        value: {
+          ok: true as const,
+          message: result.message,
+          ...(result.recipeId ? { recipeId: result.recipeId } : {}),
+          preps: prep_batch_views(result.state),
+        },
       };
     });
     if (!saved.ok) return NextResponse.json({ error: saved.error }, { status: 400 });

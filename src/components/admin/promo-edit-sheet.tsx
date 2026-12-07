@@ -7,8 +7,10 @@ import { ImageUploadButton } from '@/components/admin/image-file-picker';
 import { classify_promo_link, allowed_platform_labels } from '@/lib/promo-link';
 import { PROMO_SIZE_HINT } from '@/lib/promo-format';
 import { get_page_by_slug, type site_page } from '@/lib/site-content-store';
+import { get_menu_store } from '@/lib/menu-store';
 import { useHydrated } from '@/lib/use-hydrated';
 import PromoTitleLayoutEditor from '@/components/admin/promo-title-layout-editor';
+import PromoPosRules from '@/components/admin/promo-pos-rules';
 import { default_promo_title_layout } from '@/lib/promo-title-layout';
 import { default_promo_image_vignette } from '@/lib/promo-image-vignette';
 
@@ -286,6 +288,13 @@ export default function PromoEditSheet({ promo, categories, on_close, on_save, o
             </p>
           </div>
         )}
+
+        {createElement(PromoPosRules, {
+          value: draft.pos,
+          on_change: (pos) => set_draft({ ...draft, pos }),
+          categories,
+          items: get_menu_store().items.filter((item) => item.archived !== true),
+        })}
 
         <label className="flex items-center gap-2 text-sm">
           <input

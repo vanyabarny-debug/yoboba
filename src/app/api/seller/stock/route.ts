@@ -7,11 +7,13 @@ import { sum_order_revenue } from '@/lib/finance/order-revenue';
 import {
   apply_adjust,
   apply_inventory_count,
+  apply_receipt,
   apply_writeoff,
   bind_spot,
   commit_spot,
   fifo_batches_map,
   next_lot_cost_per_base,
+  new_id,
   resolve_stock_spot,
   material_excluded_from_warehouse,
   material_is_free,
@@ -24,6 +26,8 @@ import {
   warehouse_money,
   writeoffs_money,
   type finance_state,
+  type material_unit,
+  type receipt_gap,
   type stock_category,
 } from '@/lib/finance/model';
 import { prep_station_views } from '@/lib/finance/prep-stations';
@@ -136,6 +140,22 @@ type writeoff_body = {
   note?: string;
 };
 
+const RECEIPT_UNITS = new Set<material_unit>(['g', 'kg', 'ml', 'L', 'pcs']);
+const RECEIPT_GAPS = new Set<receipt_gap>(['sum', 'date', 'both']);
+
+type receipt_body = {
+  kind: 'receipt';
+  lines?: {
+    materialId?: unknown;
+    create?: { name?: unknown; category?: unknown; unit?: unknown };
+    quantity?: unknown;
+    total?: unknown;
+    date?: unknown;
+    note?: unknown;
+    pending?: unknown;
+  }[];
+};
+
 export async function POST(request: Request) {
   const access = await current_seller_access();
   if (!access?.stock) {
@@ -225,6 +245,66 @@ export async function POST(request: Request) {
       date,
       actor
     );
+  } else if (kind === 'receipt') {
+    if (needs_stock_count(state)) {
+      return NextResponse.json({ error: 'сначала инвентаризация' }, { status: 400 });
+    }
+    const b = body as receipt_body;
+    const lines = Array.isArray(b.lines) ? b.lines : [];
+    if (!lines.length) {
+      return NextResponse.json({ error: 'добавьте хотя бы одну строку' }, { status: 400 });
+    }
+    const cat_ids = new Set(public_cats(state).map((c) => c.id));
+    let cur = state;
+    for (const line of lines) {
+      let materialId = String(line.materialId || '').trim();
+      const create = line.create;
+      if (create && typeof create === 'object') {
+        const name = String(create.name ?? '').trim();
+        if (name.length < 2) {
+          return NextResponse.json({ error: 'напишите название нового продукта' }, { status: 400 });
+        }
+        const raw_unit = String(create.unit ?? 'g');
+        const unit = RECEIPT_UNITS.has(raw_unit as material_unit) ? (raw_unit as material_unit) : 'g';
+        const category = cat_ids.has(String(create.category ?? '')) ? String(create.category) : 'mixes';
+        materialId = new_id('mat');
+        cur = {
+          ...cur,
+          materials: [
+            ...cur.materials,
+            { id: materialId, name, category, unit, costPerUnit: 0 },
+          ],
+        };
+      }
+      const mat = cur.materials.find((m) => m.id === materialId);
+      if (!mat || material_excluded_from_warehouse(mat) || material_is_free(mat)) {
+        return NextResponse.json({ error: 'позиция не найдена' }, { status: 404 });
+      }
+      const quantity = Number(line.quantity);
+      const total = Number(line.total);
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        return NextResponse.json({ error: 'укажите количество поставки' }, { status: 400 });
+      }
+      if (!Number.isFinite(total) || total < 0) {
+        return NextResponse.json({ error: 'сумма поставки некорректна' }, { status: 400 });
+      }
+      const when =
+        typeof line.date === 'string' && line.date.trim() ? line.date.trim() : new Date().toISOString();
+      const pending = RECEIPT_GAPS.has(line.pending as receipt_gap)
+        ? (line.pending as receipt_gap)
+        : undefined;
+      cur = apply_receipt(cur, {
+        materialId,
+        quantity,
+        total,
+        date: when,
+        note: typeof line.note === 'string' ? line.note : undefined,
+        update_price: total > 0,
+        actor,
+        pending,
+      });
+    }
+    next = cur;
   } else {
     return NextResponse.json({ error: 'неизвестное действие' }, { status: 400 });
   }

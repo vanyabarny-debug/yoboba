@@ -37,19 +37,18 @@ function icon_wrap({
   );
 }
 
-/** классический бабл ти — стакан с трубочкой и шариками (новая иконка) */
+/** классический бабл ти — стакан с трубочкой и шариками */
 function boba_classic_icon(props: icon_props) {
   return icon_wrap({
     ...props,
     children: (
       <>
-        <path d="M8 22h8" />
-        <path d="M9 22V10.5c0-.8.7-1.5 1.5-1.5h3c.8 0 1.5.7 1.5 1.5V22" />
-        <path d="M10 9V4.8c0-.6.4-1.1 1.2-1.3L14 3" />
-        <path d="M9.5 12.5h5" />
-        <circle cx="10.5" cy="16" r="1" fill="currentColor" stroke="none" />
-        <circle cx="13.5" cy="15.2" r="1.15" fill="currentColor" stroke="none" />
-        <circle cx="12" cy="18.2" r="0.95" fill="currentColor" stroke="none" />
+        <path d="M12.2 2.4v6.4" />
+        <path d="M7.2 9h9.6l-1 10.2A3.4 3.4 0 0 1 12.4 22.5h-.4A3.4 3.4 0 0 1 8.2 19.2L7.2 9z" />
+        <path d="M8.6 13h6.8" />
+        <circle cx="10.2" cy="16.4" r="1.05" fill="currentColor" stroke="none" />
+        <circle cx="13.6" cy="15.6" r="1.2" fill="currentColor" stroke="none" />
+        <circle cx="12" cy="18.8" r="1" fill="currentColor" stroke="none" />
       </>
     ),
   });
@@ -180,6 +179,83 @@ function combo_icon(props: icon_props) {
   });
 }
 
+function lemon_icon(props: icon_props) {
+  return icon_wrap({
+    ...props,
+    children: (
+      <>
+        <circle cx="12" cy="12" r="8" />
+        <path d="M12 4v16" />
+        <path d="M6.2 7.2 17.8 16.8" />
+        <path d="M6.2 16.8 17.8 7.2" />
+        <path d="M19.2 7.2c1.4-1.6 2-3.4 1.2-4.2-.8-.8-2.6-.2-4.2 1.2" />
+      </>
+    ),
+  });
+}
+
+function smoothie_icon(props: icon_props) {
+  return icon_wrap({
+    ...props,
+    children: (
+      <>
+        <path d="M8 8h8l-1 10.2A3.2 3.2 0 0 1 11.8 21h0a3.2 3.2 0 0 1-3.2-2.8L8 8z" />
+        <path d="M9 8 10.2 4.8H16" />
+        <path d="M9.2 13.2h5.6" />
+      </>
+    ),
+  });
+}
+
+function milk_icon(props: icon_props) {
+  return icon_wrap({
+    ...props,
+    children: (
+      <>
+        <path d="M8.5 8.5 10 5h4l1.5 3.5V20a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V8.5z" />
+        <path d="M10 5V3.8A1.3 1.3 0 0 1 11.3 2.5h1.4A1.3 1.3 0 0 1 14 3.8V5" />
+        <path d="M9 12.5h6" />
+      </>
+    ),
+  });
+}
+
+function coffee_icon(props: icon_props) {
+  return icon_wrap({
+    ...props,
+    children: (
+      <>
+        <path d="M6.5 10h9.2a1 1 0 0 1 1 1v5.2A4.3 4.3 0 0 1 12.4 20.5H10A4.3 4.3 0 0 1 5.7 16.2V11a1 1 0 0 1 .8-1z" />
+        <path d="M16.7 11.6h1.6a2.4 2.4 0 0 1 0 4.8h-1.5" />
+        <path d="M9.2 4.4c.3.8.3 1.5 0 2.3M12 3.8c.35.9.35 1.8 0 2.7M14.8 4.4c.3.8.3 1.5 0 2.3" />
+      </>
+    ),
+  });
+}
+
+function star_icon(props: icon_props) {
+  return icon_wrap({
+    ...props,
+    children: (
+      <path d="M12 3.4 14 9h6l-4.8 3.6 1.8 5.8L12 15.2 7 18.4l1.8-5.8L4 9h6z" />
+    ),
+  });
+}
+
+function autumn_icon(props: icon_props) {
+  return icon_wrap({
+    ...props,
+    children: (
+      <>
+        <path d="M12 21V11.5" />
+        <path d="M12 11.5 5.2 8.2l2-2.4L9.4 8 7 3.2 11 5.4 12 2.2l1 3.2 4-2.2-2.4 4.8 2.2-2.2 2 2.4z" />
+        <path d="M8.2 12.8c-2.4 2.2-3.6 5.2-3.4 7.6" />
+        <path d="M15.8 12.8c2.4 2.2 3.6 5.2 3.4 7.6" />
+      </>
+    ),
+  });
+}
+
 function grid_icon(props: icon_props) {
   return icon_wrap({
     ...props,
@@ -194,7 +270,7 @@ function grid_icon(props: icon_props) {
   });
 }
 
-/** палитра в тон бренду: коралл / синий / персик / мята / роза / крем */
+/** палитра в тон бренду и разделов: коралл / синий / персик / мята / роза / крем / лёд / цитрус / слива / кофе */
 const palette: { bg: string; fg: string; border: string }[] = [
   { bg: '#FFE8E8', fg: '#D64545', border: '#FFC9C9' },
   { bg: '#E7EEFF', fg: '#0039A6', border: '#C5D4FF' },
@@ -203,9 +279,9 @@ const palette: { bg: string; fg: string; border: string }[] = [
   { bg: '#FFEAF1', fg: '#C23B6B', border: '#FFC2D4' },
   { bg: '#FFF8E8', fg: '#A67C00', border: '#FFE6A8' },
   { bg: '#EAF4FF', fg: '#1E5BD6', border: '#C2DCFF' },
-  { bg: '#FFEDE6', fg: '#E85D3A', border: '#FFD0C0' },
-  { bg: '#EEF0FF', fg: '#3D4DB7', border: '#D0D6FF' },
-  { bg: '#F0F7E8', fg: '#4F7A22', border: '#D4E8B8' },
+  { bg: '#FFF9D6', fg: '#B8860B', border: '#F3E08A' },
+  { bg: '#F3EAFF', fg: '#6B3FA0', border: '#DCC4F5' },
+  { bg: '#F3E6DC', fg: '#6B3F2A', border: '#E2C4AE' },
 ];
 
 type rule = {
@@ -215,14 +291,20 @@ type rule = {
 };
 
 const rules: rule[] = [
-  { test: (c) => c.includes('тёпл'), icon: steam_cup_icon, color_i: 2 },
-  { test: (c) => c.includes('классическ') || (c.includes('бабл ти') && !c.includes('газирован') && !c.includes('джус')), icon: boba_classic_icon, color_i: 0 },
+  { test: (c) => c.includes('тёпл') || c.includes('горяч'), icon: steam_cup_icon, color_i: 2 },
+  { test: (c) => c.includes('классик') || (c.includes('бабл ти') && !c.includes('газирован') && !c.includes('джус')), icon: boba_classic_icon, color_i: 0 },
+  { test: (c) => c.includes('лимон'), icon: lemon_icon, color_i: 7 },
+  { test: (c) => c.includes('смузи') || c.includes('пюре') || c.includes('фрукт'), icon: smoothie_icon, color_i: 4 },
+  { test: (c) => c.includes('молочн'), icon: milk_icon, color_i: 5 },
+  { test: (c) => c.includes('осен') || c.includes('дроп'), icon: autumn_icon, color_i: 2 },
+  { test: (c) => c.includes('месяца'), icon: star_icon, color_i: 8 },
+  { test: (c) => c.includes('кофе'), icon: coffee_icon, color_i: 9 },
   { test: (c) => c.includes('джусбол'), icon: pearl_icon, color_i: 1 },
   { test: (c) => c.includes('матча'), icon: leaf_icon, color_i: 3 },
   { test: (c) => c === 'пп' || c.startsWith('пп '), icon: heart_icon, color_i: 4 },
   { test: (c) => c.includes('фраппе'), icon: snow_icon, color_i: 6 },
-  { test: (c) => c.includes('газирован'), icon: bubbles_icon, color_i: 7 },
-  { test: (c) => c.includes('тоник'), icon: glass_icon, color_i: 2 },
+  { test: (c) => c.includes('газирован'), icon: bubbles_icon, color_i: 6 },
+  { test: (c) => c.includes('тоник'), icon: glass_icon, color_i: 7 },
   { test: (c) => c.includes('закуск'), icon: snack_icon, color_i: 5 },
   { test: (c) => c.includes('десерт'), icon: cake_icon, color_i: 4 },
   { test: (c) => c.includes('комбо'), icon: combo_icon, color_i: 1 },
@@ -244,4 +326,8 @@ export function category_tile_meta(category: string): category_tile_style {
   }
   const color = palette[hash_index(c)];
   return { label: category, icon: grid_icon, ...color };
+}
+
+export function category_tile_meta_pos(category: string): category_tile_style {
+  return category_tile_meta(category);
 }

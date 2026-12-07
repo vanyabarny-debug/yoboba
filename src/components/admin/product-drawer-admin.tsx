@@ -10,6 +10,7 @@ import {
   get_composition,
   get_description,
   get_topping_name,
+  get_item_topping_portion_price,
   get_topping_portion_price_value,
 } from '@/lib/product-details';
 import { normalize_menu_badge } from '@/lib/menu-badge';
@@ -68,7 +69,11 @@ export default function ProductDrawerAdmin({ item, open, on_close, on_save, on_d
       set_description(get_description(item));
       const store = get_site_content_store();
       set_composition(store.category_compositions[item.category] ?? '');
-      set_topping_price(get_topping_portion_price_value());
+      set_topping_price(
+        item.category === 'кофе'
+          ? get_item_topping_portion_price(item)
+          : get_topping_portion_price_value()
+      );
       set_nutrition_base(get_category_nutrition(item.category));
       set_volume('500');
       set_topping(0);

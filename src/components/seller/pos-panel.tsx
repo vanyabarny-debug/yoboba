@@ -5,6 +5,8 @@ import {
   apply_published_menu_store,
   default_categories,
   get_menu_store,
+  guest_visible_categories,
+  guest_visible_items,
   normalize_menu_item_images,
   resolve_menu_item_image_url,
   subscribe_menu_store,
@@ -15,16 +17,32 @@ import found_guest_card from '@/components/seller/found-guest-card';
 import { format_phone_input, phone_input_to_e164 } from '@/lib/phone';
 import { parse_pickup_code_input } from '@/lib/pickup-code';
 import { read_json_response } from '@/lib/read-json-response';
-import { category_tile_meta } from '@/lib/category-icons';
+import { category_tile_meta_pos } from '@/lib/category-icons';
 import { configured_unit_price, first_volume_id, resolve_volume_id } from '@/lib/product-details';
 import { tile_grid, board_tile_grid } from '@/lib/seller-tile-grid';
 import { calc_order_bonus, FREE_DRINK_BONUS_THRESHOLD } from '@/lib/cart-summary';
 import { gift_items_label } from '@/lib/gifts';
 import { usePageSwipe } from '@/lib/use-page-swipe';
-import type { gift, menu_item, order_combo_component, order_item } from '@/lib/types';
+import type {
+  gift,
+  guest_purchases,
+  menu_item,
+  order_combo_component,
+  order_item,
+  promo_banner,
+} from '@/lib/types';
+import GuestLookupField from '@/components/seller/guest-lookup-field';
+import {
+  evaluate_promos,
+  mark_script_told,
+  script_key,
+  was_script_told,
+  type promo_hit,
+} from '@/lib/promo-rules';
 import { STUDENT_DISCOUNT_LABEL, student_line_price } from '@/lib/student-discount';
 import {
   cart_total_after_discount,
+  discount_from_promo_badge,
   discount_from_sold,
   discounted_unit,
   discount_label,
@@ -38,6 +56,14 @@ import SellerProductSheet from '@/components/seller/seller-product-sheet';
 import SellerComboSheet from '@/components/seller/seller-combo-sheet';
 import PosQrScanner from '@/components/seller/pos-qr-scanner';
 import { FLOATING_CLOSE_BTN_CLASS } from '@/lib/drawer-ui';
+import {
+  apply_published_promo_store,
+  default_promos,
+  get_promo_store,
+  subscribe_promo_store,
+  type promo_store,
+} from '@/lib/promo-store';
+import { hydrate_catalog } from '@/lib/published-client';
 
 function e164_to_phone_draft(phone: string | null | undefined): string {
   if (!phone) return '';
@@ -126,6 +152,7 @@ type found_customer = {
   student_claimed?: boolean;
   student_verified?: boolean;
   level?: level_mark | null;
+  purchases?: guest_purchases | null;
 };
 
 
@@ -232,8 +259,11 @@ export default function PosPanel({
   const [busy, set_busy] = useState(false);
   const [error, set_error] = useState<string | null>(null);
   const [prep_fact, set_prep_fact] = useState<prep_fact | null>(null);
-  const [paid_now, set_paid_now] = useState(false);
+  const [pay_method, set_pay_method] = useState<'cash' | 'card'>('cash');
   const [pay_with_bonus, set_pay_with_bonus] = useState(false);
+  const [lookup_mode, set_lookup_mode] = useState<'phone' | 'qr'>('phone');
+  const [promo_sheet_open, set_promo_sheet_open] = useState(false);
+  const [script_hit, set_script_hit] = useState<promo_hit | null>(null);
   const [confirm_student, set_confirm_student] = useState(false);
   const [confirm_open, set_confirm_open] = useState(false);
   const [selected, set_selected] = useState<menu_item | null>(null);
@@ -242,11 +272,16 @@ export default function PosPanel({
   const [edit_index, set_edit_index] = useState<number | null>(null);
   const [replace_index, set_replace_index] = useState<number | null>(null);
   const [staff_drink, set_staff_drink] = useState(false);
+  /** себестоимость за штуку по индексу корзины — подставляется при «себе» */
+  const [staff_costs, set_staff_costs] = useState<number[] | null>(null);
+  const [staff_costs_busy, set_staff_costs_busy] = useState(false);
   const [discount, set_discount] = useState<pos_discount | null>(null);
   const [discount_open, set_discount_open] = useState(false);
   /** черновик поля «продано за» — пока кассир печатает, скидка считается из него */
   const [sold_draft, set_sold_draft] = useState('');
   const [pct_draft, set_pct_draft] = useState('');
+  const [promos, set_promos] = useState<promo_banner[]>(() => default_promos);
+  const [selected_promo_id, set_selected_promo_id] = useState<string | null>(null);
 
   function open_confirm(_mode: 'order' | 'gift' = 'order') {
     set_confirm_open(true);
@@ -262,14 +297,9 @@ export default function PosPanel({
 
   useEffect(() => {
     function apply(store: ReturnType<typeof get_menu_store>) {
-      const available = normalize_menu_item_images(
-        store.items.filter((i) => i.is_available !== false && i.archived !== true)
-      );
+      const available = guest_visible_items(normalize_menu_item_images(store.items));
       set_items(available);
-      const from_menu = (store.categories.length ? store.categories : default_categories).filter(
-        (c) => available.some((i) => item_in_category(i, c))
-      );
-      set_categories(from_menu.length ? from_menu : store.categories);
+      set_categories(guest_visible_categories(store.categories, available));
       warm_menu_image_cache(available);
     }
     apply(get_menu_store());
@@ -284,6 +314,64 @@ export default function PosPanel({
       .catch(() => {});
     return unsub;
   }, []);
+
+  useEffect(() => {
+    function apply(store = get_promo_store()) {
+      set_promos(store.promos);
+    }
+    apply();
+    const unsub = subscribe_promo_store(() => apply());
+    void hydrate_catalog<promo_store>('promos').then((store) => {
+      if (!store?.promos?.length) return;
+      const synced = apply_published_promo_store(store);
+      apply(synced ?? store);
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    if (!staff_drink || !cart.length) {
+      set_staff_costs(null);
+      set_staff_costs_busy(false);
+      return;
+    }
+    let cancelled = false;
+    set_staff_costs_busy(true);
+    const payload = {
+      spot_id: spot_id || undefined,
+      items: cart.map((line) => ({
+        menu_id: line.menu_id,
+        name: line.name,
+        price: line.price,
+        ...(line.volume ? { volume: line.volume } : {}),
+        ...(line.combo_components?.length ? { combo_components: line.combo_components } : {}),
+      })),
+    };
+    void fetch('/api/seller/staff-costs', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+      .then((r) => r.json())
+      .then((body: { costs?: number[]; error?: string }) => {
+        if (cancelled) return;
+        if (!Array.isArray(body.costs)) {
+          set_staff_costs(cart.map(() => 0));
+          return;
+        }
+        set_staff_costs(body.costs);
+      })
+      .catch(() => {
+        if (!cancelled) set_staff_costs(cart.map(() => 0));
+      })
+      .finally(() => {
+        if (!cancelled) set_staff_costs_busy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [staff_drink, cart, spot_id]);
 
 
   const lookup_seq = useRef(0);
@@ -425,8 +513,14 @@ export default function PosPanel({
 
   const apply_student =
     !staff_drink && (Boolean(customer?.student_verified) || confirm_student);
-  const priced_lines = cart.map((line) => {
+  const priced_lines = cart.map((line, index) => {
     const menu = items.find((i) => i.id === line.menu_id);
+    if (staff_drink) {
+      return {
+        unit: staff_costs?.[index] ?? 0,
+        qty: line.quantity,
+      };
+    }
     return {
       unit: student_line_price(
         line.price,
@@ -437,7 +531,16 @@ export default function PosPanel({
     };
   });
   const total = cart_total_after_discount(priced_lines, discount, staff_drink);
-  const bar_total = priced_lines.reduce((s, l) => s + l.unit * l.qty, 0);
+  const menu_bar_total = cart.reduce((s, line) => {
+    const menu = items.find((i) => i.id === line.menu_id);
+    const unit = student_line_price(
+      line.price,
+      { category: menu?.category, menu_id: line.menu_id },
+      apply_student
+    );
+    return s + unit * line.quantity;
+  }, 0);
+  const bar_total = staff_drink ? total : menu_bar_total;
   const ticket_label = discount_label(discount, staff_drink);
   const count = cart.reduce((s, i) => s + i.quantity, 0);
   const bonus_preview = calc_order_bonus(
@@ -447,6 +550,41 @@ export default function PosPanel({
       category: items.find((i) => i.id === line.menu_id)?.category,
     }))
   );
+
+  const promo_eval_cart = cart.map((line) => ({
+    menu_id: line.menu_id,
+    quantity: line.quantity,
+    category: items.find((i) => i.id === line.menu_id)?.category,
+  }));
+  const auto_applied = useRef<string | null>(null);
+  const script_shown = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (staff_drink) return;
+    const hits = evaluate_promos(promos, { guest: customer, cart: promo_eval_cart });
+    const discount_hit = hits.find((h) => h.discount && h.promo.pos?.auto !== false);
+    const key = discount_hit ? `${discount_hit.promo.id}:${discount_hit.rule.id}` : null;
+    if (key && auto_applied.current !== key && discount_hit?.discount) {
+      auto_applied.current = key;
+      set_selected_promo_id(discount_hit.promo.id);
+      set_discount(discount_hit.discount);
+      if (discount_hit.student) set_confirm_student(true);
+    }
+    if (!key) auto_applied.current = null;
+
+    const next_script = hits.find((h) => {
+      if (!h.script) return false;
+      const sk = script_key(customer?.id, h.promo.id, h.rule.id);
+      return !was_script_told(sk);
+    });
+    if (next_script?.script) {
+      const sk = script_key(customer?.id, next_script.promo.id, next_script.rule.id);
+      if (script_shown.current !== sk) {
+        script_shown.current = sk;
+        set_script_hit(next_script);
+      }
+    }
+  }, [staff_drink, promos, customer, cart, items]);
 
   function open_category(c: string) {
     set_category(c);
@@ -614,9 +752,51 @@ export default function PosPanel({
         set_pct_draft('');
         set_pay_with_bonus(false);
         set_confirm_student(false);
+        set_selected_promo_id(null);
       }
       return next;
     });
+  }
+
+  function promo_title_one_line(promo: promo_banner) {
+    return promo.title.replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function apply_promo(promo: promo_banner) {
+    set_selected_promo_id(promo.id);
+    set_staff_drink(false);
+    set_promo_sheet_open(false);
+
+    const hits = evaluate_promos([promo], { guest: customer, cart: promo_eval_cart });
+    const hit = hits[0];
+    if (hit?.discount) {
+      set_discount(hit.discount);
+      set_discount_open(hit.discount.kind === 'rub');
+      set_pct_draft(hit.discount.kind === 'pct' ? String(hit.discount.value) : '');
+      set_sold_draft('');
+    } else {
+      const from_badge = discount_from_promo_badge(promo.badge);
+      if (from_badge) {
+        set_discount(from_badge);
+        set_pct_draft(String(from_badge.value));
+      }
+    }
+    if (hit?.student) set_confirm_student(true);
+    if (hit?.script) {
+      const sk = script_key(customer?.id, promo.id, hit.rule.id);
+      if (!was_script_told(sk)) set_script_hit(hit);
+    }
+
+    if (promo.menu_id) {
+      const item = items.find((row) => row.id === promo.menu_id);
+      if (item) {
+        open_item(item);
+        if (cart.length) open_confirm('order');
+        return;
+      }
+    }
+    if (promo.category && categories.includes(promo.category)) open_category(promo.category);
+    if (cart.length) open_confirm('order');
   }
 
   function toggle_line_discount(index: number) {
@@ -679,6 +859,28 @@ export default function PosPanel({
         lines: next_lines,
       }
     );
+  }
+
+  function toggle_other_amount() {
+    set_discount_open((on) => {
+      const next = !on;
+      if (next) {
+        set_sold_draft(String(menu_bar_total || ''));
+        set_discount({
+          scope: 'check',
+          kind: 'rub',
+          value: 0,
+          lines: [],
+        });
+        set_pct_draft('');
+      } else {
+        set_discount(null);
+        set_sold_draft('');
+        set_pct_draft('');
+        set_selected_promo_id(null);
+      }
+      return next;
+    });
   }
 
   async function redeem_gift(gift_id: string) {
@@ -753,8 +955,8 @@ export default function PosPanel({
           customer_name: staff_drink ? seller_name : customer?.name || undefined,
           seller_name,
           pickup_minutes: 10,
-          is_paid: paid_now || pay_with_bonus,
-          payment_type: pay_with_bonus ? 'bonus' : 'cash',
+          is_paid: true,
+          payment_type: staff_drink ? 'cash' : pay_with_bonus ? 'bonus' : pay_method,
           redeem_bonus: pay_with_bonus && !staff_drink,
           staff: staff_drink,
           discount: staff_drink ? undefined : discount,
@@ -795,7 +997,7 @@ export default function PosPanel({
         set_customer({ ...customer, bonus_balance: created.bonus_balance });
       }
 
-      if (paid_now && !pay_with_bonus && order) {
+      if (!staff_drink && !pay_with_bonus && order) {
         const order_total =
           Number(order.total_price) || total;
         const items_summary =
@@ -812,7 +1014,7 @@ export default function PosPanel({
             seller_id,
             seller_name,
             order_total,
-            payment_method: 'cash',
+            payment_method: pay_method,
             amount_received: order_total,
             change_given: 0,
             items_summary,
@@ -853,9 +1055,13 @@ export default function PosPanel({
       set_active_pickup_code(null);
       set_customer(null);
       set_confirm_student(false);
-      set_paid_now(false);
       set_pay_with_bonus(false);
+      set_pay_method('cash');
+      set_lookup_mode('phone');
+      set_script_hit(null);
       set_staff_drink(false);
+      set_staff_costs(null);
+      set_selected_promo_id(null);
       set_discount(null);
       set_discount_open(false);
       set_sold_draft('');
@@ -870,8 +1076,6 @@ export default function PosPanel({
       set_busy(false);
     }
   }
-
-  const hide_paid_checkbox = !cart.length;
 
   function make_by_fact() {
     if (!prep_fact) return;
@@ -998,7 +1202,9 @@ export default function PosPanel({
           </h3>
           <p className="text-sm text-neutral-500 mt-0.5">
             {staff_drink
-              ? 'скидка 50% · спишется со склада'
+              ? staff_costs_busy
+                ? 'считаем себестоимость…'
+                : 'по себестоимости · спишется со склада'
               : cart.length
                 ? 'заказ уйдёт в работу'
                 : 'код, телефон, бобаллы и подарки'}
@@ -1062,7 +1268,7 @@ export default function PosPanel({
             })}
           </ul>
 
-          <div className="rounded-2xl bg-white border border-neutral-200 px-4 py-3 flex justify-between items-center">
+          <div className="rounded-2xl bg-white border border-neutral-200 px-4 py-3 flex items-baseline justify-between gap-3">
             <span className="text-sm text-neutral-500">
               {ticket_label
                 ? ticket_label
@@ -1070,20 +1276,103 @@ export default function PosPanel({
                   ? STUDENT_DISCOUNT_LABEL
                   : 'итого'}
             </span>
-            <span className="text-xl font-bold tabular-nums text-neutral-900">
-              {pay_with_bonus ? '0 ₽' : `${total} ₽`}
+            <span className="flex items-baseline gap-3">
+              {!staff_drink && cart.length ? (
+                <button
+                  type="button"
+                  onClick={toggle_other_amount}
+                  className={`bg-transparent p-0 text-sm transition-colors ${
+                    discount_open
+                      ? 'text-neutral-900'
+                      : 'text-neutral-400 hover:text-neutral-800 active:text-neutral-900'
+                  }`}
+                >
+                  другая сумма
+                </button>
+              ) : null}
+              <span className="text-xl font-bold tabular-nums text-neutral-900">
+                {pay_with_bonus ? '0 ₽' : `${total} ₽`}
+              </span>
             </span>
           </div>
+
+          {discount_open && !staff_drink ? (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="text-xs text-neutral-500">
+                  по меню {menu_bar_total.toLocaleString('ru-RU')} ₽
+                </span>
+                <span className="text-neutral-300">·</span>
+                <label className="flex items-center gap-1.5">
+                  <span className="text-xs text-neutral-500">продано за</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder={String(menu_bar_total || 0)}
+                    className="w-20 rounded-lg border border-neutral-200 px-2 py-1 text-sm tabular-nums"
+                    value={sold_draft}
+                    onChange={(e) => apply_sold_amount(e.target.value)}
+                  />
+                  <span className="text-xs text-neutral-500">₽</span>
+                </label>
+                <span className="text-neutral-300">·</span>
+                <label className="flex items-center gap-1.5">
+                  <span className="text-xs text-neutral-500">%</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0"
+                    className="w-14 rounded-lg border border-neutral-200 px-2 py-1 text-sm tabular-nums"
+                    value={pct_draft}
+                    onChange={(e) => apply_discount_pct(e.target.value)}
+                  />
+                </label>
+              </div>
+              {discount && discount.value > 0 ? (
+                <p className="text-xs text-amber-700">
+                  скидка {(menu_bar_total - total).toLocaleString('ru-RU')} ₽
+                  {menu_bar_total > 0 ? ` · ${sold_to_pct(menu_bar_total, total)}%` : ''}
+                </p>
+              ) : null}
+              <label className="flex items-center gap-1.5 text-xs text-neutral-500">
+                <input
+                  type="checkbox"
+                  checked={discount?.scope === 'lines'}
+                  onChange={(e) => {
+                    const on_lines = e.target.checked;
+                    const scope = on_lines ? 'lines' : 'check';
+                    const lines = on_lines ? discount?.lines ?? [] : [];
+                    if (discount?.kind === 'pct') {
+                      const next: pos_discount = { ...discount, scope, lines };
+                      set_discount(next);
+                      set_sold_draft(String(cart_total_after_discount(priced_lines, next, false)));
+                    } else if (sold_draft !== '') {
+                      apply_sold_amount(sold_draft, scope, lines);
+                    } else {
+                      set_discount({
+                        scope,
+                        kind: 'rub',
+                        value: 0,
+                        lines,
+                      });
+                    }
+                  }}
+                  className="rounded"
+                />
+                только на отмеченные позиции
+              </label>
+              {discount?.scope === 'lines' ? (
+                <p className="text-[11px] text-neutral-400">нажмите позиции в чеке</p>
+              ) : null}
+            </div>
+          ) : null}
 
           {!staff_drink && customer && customer.bonus_balance >= FREE_DRINK_BONUS_THRESHOLD ? (
             <label className="flex items-start gap-3 rounded-xl border border-accent/30 bg-accent/10 px-3 py-3">
               <input
                 type="checkbox"
                 checked={pay_with_bonus}
-                onChange={(e) => {
-                  set_pay_with_bonus(e.target.checked);
-                  if (e.target.checked) set_paid_now(true);
-                }}
+                onChange={(e) => set_pay_with_bonus(e.target.checked)}
                 className="mt-0.5 rounded"
               />
               <span className="min-w-0 text-xs font-semibold leading-snug text-accent">
@@ -1108,55 +1397,32 @@ export default function PosPanel({
 
           {!staff_drink ? (
             <>
-          <label className="block">
-            <span className="text-xs text-neutral-500">код гостя (из приложения)</span>
-            <div className="mt-1 flex items-center gap-2">
-              <div className="flex flex-1 items-center gap-2 rounded-xl border border-neutral-200 px-3 py-2.5">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  value={code_draft}
-                  onChange={(e) => {
-                    const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
-                    set_code_draft(digits);
-                    set_active_pickup_code(null);
-                    set_error(null);
-                  }}
-                  placeholder="123456"
-                  className="w-full bg-transparent font-mono text-sm tracking-[0.2em] outline-none"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => set_scanner_open(true)}
-                className="shrink-0 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs font-semibold text-neutral-700"
-              >
-                QR
-              </button>
-            </div>
-          </label>
-
-          <label className="block">
-            <span className="text-xs text-neutral-500">или телефон гостя</span>
-            <div className="mt-1 flex items-center gap-2 rounded-xl border border-neutral-200 px-3 py-2.5">
-              <span className="text-sm text-neutral-400">+7</span>
-              <input
-                type="tel"
-                inputMode="numeric"
-                value={phone_draft}
-                onChange={(e) => {
-                  set_phone_draft(format_phone_input(e.target.value));
-                  if (code_draft) {
-                    set_code_draft('');
-                    set_active_pickup_code(null);
-                  }
-                }}
-                placeholder="900 000-00-00"
-                className="w-full bg-transparent text-sm outline-none"
-              />
-            </div>
-          </label>
+          <GuestLookupField
+            mode={lookup_mode}
+            on_mode={(next) => {
+              set_lookup_mode(next);
+              if (next === 'phone' && code_draft) {
+                set_code_draft('');
+                set_active_pickup_code(null);
+              }
+            }}
+            phone={phone_draft}
+            on_phone={(value) => {
+              set_phone_draft(format_phone_input(value));
+              if (code_draft) {
+                set_code_draft('');
+                set_active_pickup_code(null);
+              }
+            }}
+            code={code_draft}
+            on_code={(value) => {
+              const digits = value.replace(/\D/g, '').slice(0, 6);
+              set_code_draft(digits);
+              set_active_pickup_code(null);
+              set_error(null);
+            }}
+            on_scan={() => set_scanner_open(true)}
+          />
           {customer ? (
             createElement(found_guest_card, {
               customer,
@@ -1235,21 +1501,8 @@ export default function PosPanel({
             </>
           ) : null}
 
-          {!hide_paid_checkbox ? (
+          {cart.length ? (
             <div className="space-y-2">
-              <label className="flex items-center gap-2 text-sm text-neutral-700">
-                <input
-                  type="checkbox"
-                  checked={paid_now || pay_with_bonus}
-                  disabled={pay_with_bonus}
-                  onChange={(e) => set_paid_now(e.target.checked)}
-                  className="rounded"
-                />
-                уже оплачен
-                {pay_with_bonus ? (
-                  <span className="text-xs text-accent">· бобами</span>
-                ) : null}
-              </label>
               <label className="flex items-center gap-2 text-sm text-neutral-700">
                 <input
                   type="checkbox"
@@ -1257,111 +1510,69 @@ export default function PosPanel({
                   onChange={toggle_staff}
                   className="rounded"
                 />
-                себе −50%
+                себе · себестоимость
               </label>
               {!staff_drink ? (
-                <div className="space-y-2 text-sm text-neutral-700">
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={discount_open}
-                      onChange={(e) => {
-                        const on = e.target.checked;
-                        set_discount_open(on);
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <button
+                    type="button"
+                    onClick={() => set_promo_sheet_open(true)}
+                    className="bg-transparent p-0 text-sm text-neutral-400 transition-colors hover:text-neutral-800 active:text-neutral-900"
+                  >
+                    акции
+                  </button>
+                  {selected_promo_id ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        set_selected_promo_id(null);
+                        set_discount(null);
+                        set_discount_open(false);
                         set_pct_draft('');
-                        if (on) {
-                          set_sold_draft(String(bar_total || ''));
-                          set_discount({
-                            scope: 'check',
-                            kind: 'rub',
-                            value: 0,
-                            lines: [],
-                          });
-                        } else {
-                          set_discount(null);
-                          set_sold_draft('');
-                        }
+                        set_sold_draft('');
+                        auto_applied.current = null;
                       }}
-                      className="rounded"
-                    />
-                    скидка / другая сумма
-                  </label>
-                  {discount_open ? (
-                    <div className="ml-6 space-y-2">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="text-xs text-neutral-500">
-                          по меню {bar_total.toLocaleString('ru-RU')} ₽
-                        </span>
-                        <span className="text-neutral-300">·</span>
-                        <label className="flex items-center gap-1.5">
-                          <span className="text-xs text-neutral-500">продано за</span>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            placeholder={String(bar_total || 0)}
-                            className="w-20 rounded-lg border border-neutral-200 px-2 py-1 text-sm tabular-nums"
-                            value={sold_draft}
-                            onChange={(e) => apply_sold_amount(e.target.value)}
-                          />
-                          <span className="text-xs text-neutral-500">₽</span>
-                        </label>
-                        <span className="text-neutral-300">·</span>
-                        <label className="flex items-center gap-1.5">
-                          <span className="text-xs text-neutral-500">скидка</span>
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            placeholder="0"
-                            className="w-14 rounded-lg border border-neutral-200 px-2 py-1 text-sm tabular-nums"
-                            value={pct_draft}
-                            onChange={(e) => apply_discount_pct(e.target.value)}
-                          />
-                          <span className="text-xs text-neutral-500">%</span>
-                        </label>
-                      </div>
-                      {discount && discount.value > 0 ? (
-                        <p className="text-xs text-amber-700">
-                          скидка {(bar_total - total).toLocaleString('ru-RU')} ₽
-                          {bar_total > 0 ? ` · ${sold_to_pct(bar_total, total)}% от чека` : ''}
-                        </p>
-                      ) : (
-                        <p className="text-[11px] text-neutral-400">
-                          введите сумму продажи или процент — второе посчитается само
-                        </p>
+                      className="bg-transparent p-0 text-xs text-neutral-500 transition-colors hover:text-neutral-900"
+                    >
+                      {promo_title_one_line(
+                        promos.find((p) => p.id === selected_promo_id) || {
+                          id: '',
+                          title: 'акция',
+                          image_url: '',
+                          is_active: true,
+                        }
                       )}
-                      <label className="flex items-center gap-1.5 text-xs text-neutral-500">
-                        <input
-                          type="checkbox"
-                          checked={discount?.scope === 'lines'}
-                          onChange={(e) => {
-                            const on_lines = e.target.checked;
-                            const scope = on_lines ? 'lines' : 'check';
-                            const lines = on_lines ? discount?.lines ?? [] : [];
-                            if (discount?.kind === 'pct') {
-                              const next: pos_discount = { ...discount, scope, lines };
-                              set_discount(next);
-                              set_sold_draft(String(cart_total_after_discount(priced_lines, next, false)));
-                            } else if (sold_draft !== '') {
-                              apply_sold_amount(sold_draft, scope, lines);
-                            } else {
-                              set_discount({
-                                scope,
-                                kind: 'rub',
-                                value: 0,
-                                lines,
-                              });
-                            }
-                          }}
-                          className="rounded"
-                        />
-                        только на отмеченные позиции
-                      </label>
-                    </div>
+                      {' · '}снять
+                    </button>
                   ) : null}
                 </div>
               ) : null}
-              {discount_open && !staff_drink && discount?.scope === 'lines' ? (
-                <p className="ml-6 text-[11px] text-neutral-400">нажмите позиции в чеке</p>
+              {!staff_drink && !pay_with_bonus ? (
+                <div className="flex text-sm">
+                  <button
+                    type="button"
+                    onClick={() => set_pay_method('cash')}
+                    className={`flex-1 py-1.5 text-center transition-colors ${
+                      pay_method === 'cash'
+                        ? 'font-semibold text-neutral-900'
+                        : 'text-neutral-400 hover:text-neutral-700'
+                    }`}
+                  >
+                    наличные
+                  </button>
+                  <span className="self-center text-neutral-300">|</span>
+                  <button
+                    type="button"
+                    onClick={() => set_pay_method('card')}
+                    className={`flex-1 py-1.5 text-center transition-colors ${
+                      pay_method === 'card'
+                        ? 'font-semibold text-neutral-900'
+                        : 'text-neutral-400 hover:text-neutral-700'
+                    }`}
+                  >
+                    карта
+                  </button>
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -1379,15 +1590,101 @@ export default function PosPanel({
           </button>
           <button
             type="button"
-            disabled={!cart.length || busy}
+            disabled={!cart.length || busy || (staff_drink && staff_costs_busy)}
             onClick={() => void submit()}
             className="flex-[1.4] rounded-xl bg-accent py-3.5 text-sm font-semibold text-white disabled:opacity-40"
           >
-            {busy ? 'создаём…' : 'верно'}
+            {busy ? 'создаём…' : staff_drink && staff_costs_busy ? 'считаем…' : 'верно'}
           </button>
         </div>
       </div>
       </div>
+    </div>
+  ) : null;
+
+  const promo_sheet = promo_sheet_open ? (
+    <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-6">
+      <button
+        type="button"
+        aria-label="закрыть"
+        className="absolute inset-0 bg-black/40"
+        onClick={() => set_promo_sheet_open(false)}
+      />
+      <div className="relative w-full max-w-md overflow-hidden rounded-t-3xl bg-white shadow-xl sm:rounded-3xl">
+        <div className="flex items-center justify-between px-5 pt-5 pb-3">
+          <h3 className="text-lg font-bold text-neutral-900">акции</h3>
+          <button
+            type="button"
+            onClick={() => set_promo_sheet_open(false)}
+            className="text-sm text-neutral-400 transition-colors hover:text-neutral-800"
+          >
+            закрыть
+          </button>
+        </div>
+        <div className="max-h-[60vh] space-y-1 overflow-y-auto px-3 pb-5">
+          {promos.length ? (
+            promos.map((promo) => {
+              const active = selected_promo_id === promo.id;
+              return (
+                <button
+                  key={promo.id}
+                  type="button"
+                  onClick={() => apply_promo(promo)}
+                  className={`flex w-full items-baseline justify-between gap-3 rounded-2xl px-3 py-3 text-left transition-colors ${
+                    active
+                      ? 'bg-neutral-900 text-white'
+                      : 'bg-transparent text-neutral-800 hover:bg-neutral-100 active:bg-neutral-200'
+                  }`}
+                >
+                  <span className="min-w-0 text-sm font-medium leading-snug">
+                    {promo_title_one_line(promo)}
+                  </span>
+                  {promo.badge ? (
+                    <span className={`shrink-0 text-xs ${active ? 'text-white/70' : 'text-neutral-400'}`}>
+                      {promo.badge}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })
+          ) : (
+            <p className="px-2 py-6 text-center text-sm text-neutral-400">акций пока нет</p>
+          )}
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  const script_overlay = script_hit?.script ? (
+    <div className="fixed inset-0 z-[90] flex flex-col bg-red-600 text-white">
+      <div className="flex flex-1 flex-col items-center justify-center gap-5 px-8 text-center">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/70">
+          команда
+        </p>
+        <h2 className="text-3xl font-bold leading-tight">{script_hit.script.title}</h2>
+        <p className="max-w-sm text-base leading-relaxed text-white/95">{script_hit.script.body}</p>
+        <p className="text-sm text-white/70">{promo_title_one_line(script_hit.promo)}</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => {
+          mark_script_told(script_key(customer?.id, script_hit.promo.id, script_hit.rule.id));
+          const hits = evaluate_promos(promos, { guest: customer, cart: promo_eval_cart });
+          const next = hits.find((h) => {
+            if (!h.script) return false;
+            return !was_script_told(script_key(customer?.id, h.promo.id, h.rule.id));
+          });
+          if (next?.script) {
+            script_shown.current = script_key(customer?.id, next.promo.id, next.rule.id);
+            set_script_hit(next);
+          } else {
+            set_script_hit(null);
+          }
+        }}
+        className="m-5 rounded-2xl bg-white py-4 text-base font-semibold text-red-700 transition-colors hover:bg-red-50 active:bg-red-100"
+      >
+        рассказал
+      </button>
     </div>
   ) : null;
 
@@ -1482,29 +1779,41 @@ export default function PosPanel({
     return (
       <div className="flex flex-col flex-1 min-h-0 h-full gap-2 overflow-hidden">
         {replace_banner}
+        {promos.length ? (
+          <div className="flex shrink-0 items-baseline justify-between px-0.5">
+            <button
+              type="button"
+              onClick={() => set_promo_sheet_open(true)}
+              className="bg-transparent p-0 text-sm text-neutral-400 transition-colors hover:text-neutral-800 active:text-neutral-900"
+            >
+              акции
+            </button>
+            {selected_promo_id ? (
+              <span className="max-w-[14rem] truncate text-xs text-neutral-500">
+                {promo_title_one_line(promos.find((p) => p.id === selected_promo_id)!)}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         <div
-          className="grid flex-1 min-h-0 gap-2 overflow-hidden"
+          className="grid flex-1 min-h-0 gap-1.5 overflow-hidden"
           style={{
             gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
             gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
           }}
         >
           {categories.map((c) => {
-            const meta = category_tile_meta(c);
+            const meta = category_tile_meta_pos(c);
             return (
               <button
                 key={c}
                 type="button"
                 onClick={() => open_category(c)}
-                className="flex h-full min-h-0 flex-col items-center justify-center gap-2 rounded-2xl border px-2 py-3 active:scale-[0.98] transition overflow-hidden"
-                style={{
-                  backgroundColor: meta.bg,
-                  borderColor: meta.border,
-                  color: meta.fg,
-                }}
+                className="flex h-full min-h-0 flex-col items-center justify-center gap-2 rounded-xl border px-2 py-2 transition overflow-hidden active:brightness-95"
+                style={{ backgroundColor: meta.bg, borderColor: meta.border, color: meta.fg }}
               >
                 {meta.icon({ className: 'h-8 w-8 sm:h-10 sm:w-10 shrink-0' })}
-                <span className="text-xs sm:text-sm font-semibold leading-snug text-center capitalize px-1 line-clamp-2">
+                <span className="text-[11px] sm:text-xs font-semibold leading-snug text-center capitalize px-1 line-clamp-2">
                   {meta.label}
                 </span>
               </button>
@@ -1525,6 +1834,8 @@ export default function PosPanel({
           выдать подарок — код или телефон
         </button>
         {confirm_modal}
+        {promo_sheet}
+        {script_overlay}
         {prep_fact_modal}
         {scanner_modal}
         {sheet}
@@ -1547,17 +1858,26 @@ export default function PosPanel({
             <button
               type="button"
               onClick={back_to_categories}
-              className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-700"
+              className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-600"
             >
               ←
             </button>
-            <h2 className="min-w-0 text-sm font-bold text-neutral-900 capitalize truncate">
+            <h2 className="min-w-0 flex-1 text-sm font-semibold text-neutral-800 capitalize truncate">
               {category}
             </h2>
+            {promos.length ? (
+              <button
+                type="button"
+                onClick={() => set_promo_sheet_open(true)}
+                className="shrink-0 bg-transparent p-0 text-sm text-neutral-400 transition-colors hover:text-neutral-800 active:text-neutral-900"
+              >
+                акции
+              </button>
+            ) : null}
           </div>
 
           <div
-            className="grid flex-1 min-h-0 gap-2 overflow-hidden"
+            className="grid flex-1 min-h-0 gap-1.5 overflow-hidden"
             style={{
               gridTemplateColumns: `repeat(${prod_cols}, minmax(0, 1fr))`,
               gridTemplateRows: `repeat(${prod_rows}, minmax(0, 1fr))`,
@@ -1568,26 +1888,28 @@ export default function PosPanel({
                 key={item.id}
                 type="button"
                 onClick={() => open_item(item)}
-                className={`flex h-full min-h-0 flex-col items-center justify-center gap-1.5 rounded-2xl border bg-white px-2 py-2 active:scale-[0.98] transition overflow-hidden ${
+                className={`flex h-full min-h-0 flex-col items-stretch justify-between gap-1 rounded-xl border bg-white px-2 py-2 text-left active:bg-neutral-50 transition overflow-hidden ${
                   replace_index != null
-                    ? 'border-accent ring-1 ring-accent/30'
+                    ? 'border-neutral-900'
                     : 'border-neutral-200'
                 }`}
               >
-                <div className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5">
+                <div className="relative mx-auto flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
                   {createElement(menu_image, {
                     item,
-                    className: 'h-full w-full max-h-full',
+                    className: 'h-full w-full max-h-full opacity-90',
                     variant: 'fill',
                     fit: 'contain',
                   })}
                 </div>
-                <span className="shrink-0 text-xs sm:text-sm font-semibold leading-snug text-center text-neutral-900 px-1 line-clamp-2">
-                  {item.name}
-                </span>
-                <span className="shrink-0 text-sm font-bold tabular-nums text-neutral-900">
-                  {item.price} ₽
-                </span>
+                <div className="shrink-0 space-y-0.5">
+                  <span className="block text-[11px] sm:text-xs font-medium leading-snug text-neutral-800 line-clamp-2">
+                    {item.name}
+                  </span>
+                  <span className="block text-xs font-semibold tabular-nums text-neutral-900">
+                    {item.price} ₽
+                  </span>
+                </div>
               </button>
             ))}
             {filtered.length === 0 ? (
@@ -1605,6 +1927,8 @@ export default function PosPanel({
         on_work={() => open_confirm('order')}
       />
       {confirm_modal}
+      {promo_sheet}
+      {script_overlay}
       {prep_fact_modal}
       {scanner_modal}
       {sheet}

@@ -187,8 +187,9 @@ export function build_kitchen_schedule(input: {
   const timeline: interval[] = [];
   const pending: Omit<kitchen_line, 'start_at' | 'end_at' | 'line_index'>[] = [];
 
+  // ready уже приготовлен — не занимает бариста и не должен раздувать расчёт слотов
   const active = input.active_orders.filter((o) =>
-    ['new', 'preparing', 'ready'].includes(o.status)
+    o.status === 'new' || o.status === 'preparing'
   );
 
   for (const o of active) {

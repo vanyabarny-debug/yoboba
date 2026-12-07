@@ -77,7 +77,7 @@ export function configured_unit_price(
 ): number {
   return Math.max(
     0,
-    item.price + get_volume_add(item, volume) + topping * get_topping_portion_price()
+    item.price + get_volume_add(item, volume) + topping * get_item_topping_portion_price(item)
   );
 }
 
@@ -133,6 +133,16 @@ export function get_topping_portion_price_value(): number {
   return get_topping_portion_price();
 }
 
+/** цена порции добавки: для кофе — сироп из аддонов, иначе общий топпинг */
+export function get_item_topping_portion_price(item: Pick<menu_item, 'category'>): number {
+  if (item.category === 'кофе') {
+    const syrup = get_addons().find((addon) => addon.id === 'syrup');
+    const price = syrup?.price;
+    return Number.isFinite(price) && (price as number) > 0 ? Math.round(price as number) : 40;
+  }
+  return get_topping_portion_price();
+}
+
 /** @deprecated use get_topping_portion_price_value() */
 export const topping_portion_price = 60;
 
@@ -144,6 +154,7 @@ const category_topping: Record<string, string> = {
   лимонады: 'джус-боллы',
   'на фруктовом пюре': 'джус-боллы',
   'напиток месяца': 'джус-боллы',
+  кофе: 'сироп',
   комбо: 'тапиока',
 };
 

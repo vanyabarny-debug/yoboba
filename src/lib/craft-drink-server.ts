@@ -19,7 +19,13 @@ import { apply_steps_to_size } from '@/lib/finance/prep-steps';
 import { ttk_card_number } from '@/lib/finance/ttk-document';
 import { craft_cup_ml, menu_price_from_cost } from '@/lib/craft-math';
 import { read_published_menu, write_published_menu } from '@/lib/menu-catalog-server';
-import { default_categories, store_version, type menu_store } from '@/lib/menu-store';
+import {
+  default_categories,
+  fold_warm_drink_categories,
+  store_version,
+  upgrade_menu_store,
+  type menu_store,
+} from '@/lib/menu-store';
 import type { menu_item } from '@/lib/types';
 
 export type craft_shelf = {
@@ -59,8 +65,11 @@ function unit_label(mat: material) {
 }
 
 function drink_categories(store: menu_store | null) {
-  const source = store?.categories?.length ? store.categories : default_categories;
-  const list = source.filter((name) => name.trim() && !skip_menu_categories.has(name.trim()));
+  const upgraded = store?.items?.length ? upgrade_menu_store(store) : store;
+  const source = upgraded?.categories?.length ? upgraded.categories : default_categories;
+  const list = fold_warm_drink_categories(source).filter(
+    (name) => name.trim() && !skip_menu_categories.has(name.trim())
+  );
   return list.length ? list : default_categories.filter((name) => !skip_menu_categories.has(name));
 }
 

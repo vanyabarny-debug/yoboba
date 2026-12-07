@@ -13,6 +13,7 @@ import {
   material_cost,
   material_is_free,
   material_is_infinite,
+  is_prep_recipe_id,
   new_id,
   push_stock_audit,
   stock_qty_map,
@@ -20,12 +21,25 @@ import {
   type material,
   type prep_batch,
   type prep_recipe,
+  type prep_step,
   type stock_actor,
   type stock_audit_entry,
   type stock_movement,
 } from '@/lib/finance/model';
+import {
+  format_shelf_hours,
+  guess_prep_color,
+  PREP_TONES,
+  prep_color_of,
+  prep_expires_at,
+  prep_shelf_alert,
+  read_prep_color,
+  read_prep_shelf_hours,
+  type prep_color_id,
+  type prep_shelf_alert as shelf_kind,
+} from '@/lib/finance/prep-look';
 
-export type prep_batch_alert = 'ok' | 'low' | 'empty' | 'idle';
+export type prep_batch_alert = 'ok' | 'low' | 'empty' | 'idle' | 'soon' | 'expired';
 
 export type prep_batch_ingredient = {
   materialId: string;
@@ -57,11 +71,15 @@ export type prep_batch_view = {
   costPerG: number;
   /** в скольких напитках стоит */
   drinks: number;
+  color: prep_color_id;
+  shelfHours: number | null;
+  expiresAt: string | null;
+  shelf: shelf_kind;
 };
 
 type actor_opt = { actor?: stock_actor | null; date?: string };
 type fail = { ok: false; error: string };
-type done = { ok: true; state: finance_state; message: string };
+type done = { ok: true; state: finance_state; message: string; recipeId?: string };
 
 const MAX_G = 20000;
 
@@ -94,9 +112,16 @@ export function prep_batch_level(state: finance_state, batch: prep_batch) {
   return round1(batch.baseG - used);
 }
 
-function alert_of(tracked: boolean, level: number, full: number): prep_batch_alert {
+function alert_of(
+  tracked: boolean,
+  level: number,
+  full: number,
+  shelf: shelf_kind
+): prep_batch_alert {
   if (!tracked) return 'idle';
+  if (shelf === 'expired' && level > 0.5) return 'expired';
   if (level <= 0.5) return 'empty';
+  if (shelf === 'soon') return 'soon';
   if (full > 0 && level / full <= 0.25) return 'low';
   return 'ok';
 }
@@ -179,6 +204,11 @@ export function prep_batch_views(state: finance_state): prep_batch_view[] {
       const batch = batch_of(state, recipe.id);
       const level = batch ? prep_batch_level(state, batch) : 0;
       const full = batch ? Math.max(batch.fullG, Math.max(0, level)) : 0;
+      const color = prep_color_of(recipe);
+      const shelfHours = recipe.shelfHours && recipe.shelfHours > 0 ? recipe.shelfHours : null;
+      const startedAt = batch?.startedAt ?? null;
+      const expires = prep_expires_at(startedAt, shelfHours);
+      const shelf = prep_shelf_alert(startedAt, shelfHours);
       return {
         id: recipe.id,
         name: recipe.name.trim(),
@@ -197,11 +227,15 @@ export function prep_batch_views(state: finance_state): prep_batch_view[] {
         tracked: Boolean(batch),
         levelG: level,
         fullG: full,
-        startedAt: batch?.startedAt ?? null,
+        startedAt,
         fill: batch && full > 0 ? Math.min(1, Math.max(0, level) / full) : 0,
-        alert: alert_of(Boolean(batch), level, full),
+        alert: alert_of(Boolean(batch), level, full, shelf),
         costPerG: yieldG > 0 ? material_cost(state, recipe.id, yieldG) / yieldG : 0,
         drinks: drinks_using(state, recipe.id),
+        color,
+        shelfHours,
+        expiresAt: expires ? expires.toISOString() : null,
+        shelf,
       };
     });
 }
@@ -466,4 +500,122 @@ export function apply_prep_batch_fact(
   });
   next = audit(next, recipe, { action: 'adjust', note: `факт: ${message}`, before: level, after: actual, movementId }, input);
   return { ok: true, state: next, message };
+}
+
+function name_key(s: string) {
+  return s.trim().toLowerCase().replace(/ё/g, 'е').replace(/[«»"'.,]/g, '').replace(/\s+/g, ' ');
+}
+
+/** закупка (пюре, концентрат) нельзя завести как заготовку — она уже лежит на складе */
+function purchased_clash(name: string, materials: material[]): material | undefined {
+  const key = name_key(name);
+  const puree = /пюре|концентр/.test(key);
+  const stem = (s: string) => s.replace(/(ое|ая|ый|ые|ов|ы|а|е)$/g, '');
+  const tokens = key.split(' ').filter((w) => w.length >= 4).map(stem);
+  return materials.find((m) => {
+    if (!m.name.trim() || is_prep_recipe_id(m.id)) return false;
+    const mk = name_key(m.name);
+    if (mk === key) return m.category !== 'mixes' && m.category !== 'prep';
+    if (!puree || m.category !== 'conc') return false;
+    return tokens.some((t) => t.length >= 4 && stem(mk).includes(t));
+  });
+}
+
+/** кассир заводит новую заготовку: рецепт в базе, дальше готовить / доливать как обычную */
+export function apply_prep_recipe_create(
+  state: finance_state,
+  input: { name: unknown; yieldG?: unknown; ingredients?: unknown; color?: unknown; shelfHours?: unknown }
+): done | fail {
+  const name = String(input.name ?? '').trim();
+  if (name.length < 2) return { ok: false, error: 'напиши название заготовки' };
+  const dup = (state.prepRecipes ?? []).some((row) => row.name.trim().toLowerCase() === name.toLowerCase());
+  if (dup) return { ok: false, error: 'такая заготовка уже есть' };
+  const bought = purchased_clash(name, state.materials);
+  if (bought) {
+    return { ok: false, error: `«${bought.name}» уже на складе как закупка — это не заготовка` };
+  }
+
+  const mats = new Map(state.materials.map((m) => [m.id, m]));
+  const ingredients: Record<string, number> = {};
+  const raw = Array.isArray(input.ingredients) ? input.ingredients : [];
+  for (const row of raw) {
+    if (!row || typeof row !== 'object') continue;
+    const o = row as { materialId?: unknown; qty?: unknown };
+    const id = String(o.materialId || '').trim();
+    const mat = mats.get(id);
+    if (!mat || is_prep_recipe_id(id)) continue;
+    const qty = round1(Number(o.qty));
+    if (!Number.isFinite(qty) || qty <= 0 || qty > MAX_G) continue;
+    ingredients[id] = qty;
+  }
+
+  if (!Object.keys(ingredients).length) {
+    return { ok: false, error: 'добавь хотя бы один ингредиент' };
+  }
+  const implied = Object.values(ingredients).reduce((sum, q) => sum + q, 0);
+  const yield_raw = Math.round(Number(input.yieldG));
+  const yieldG = Number.isFinite(yield_raw) && yield_raw > 0 ? yield_raw : implied;
+  if (!(yieldG > 0) || yieldG > MAX_G) return { ok: false, error: 'укажи выход в граммах' };
+
+  const id = new_id('batch');
+  const steps: prep_step[] = Object.entries(ingredients).map(([materialId, qty]) => ({
+    id: new_id('step'),
+    title: mats.get(materialId)?.name || '',
+    qty,
+    materialId,
+  }));
+  const color = read_prep_color(input.color) ?? guess_prep_color(name);
+  const shelfHours = read_prep_shelf_hours(input.shelfHours);
+  const recipe: prep_recipe = {
+    id,
+    name,
+    yieldG,
+    ingredients,
+    color,
+    ...(steps.length ? { steps } : {}),
+    ...(shelfHours ? { shelfHours } : {}),
+  };
+
+  return {
+    ok: true,
+    state: { ...state, prepRecipes: [...(state.prepRecipes ?? []), recipe] },
+    message: `заготовка «${name}» создана`,
+    recipeId: id,
+  };
+}
+
+/** цвет банки и срок годности — можно поменять у уже созданной заготовки */
+export function apply_prep_recipe_style(
+  state: finance_state,
+  input: { recipeId: string; color?: unknown; shelfHours?: unknown }
+): done | fail {
+  const recipe = (state.prepRecipes ?? []).find((row) => row.id === input.recipeId);
+  if (!recipe || !recipe.name.trim()) return { ok: false, error: 'заготовка не найдена' };
+  const color = input.color === undefined ? recipe.color : read_prep_color(input.color);
+  if (input.color !== undefined && !color) return { ok: false, error: 'выбери цвет банки' };
+  const clear_shelf = input.shelfHours === null || input.shelfHours === '' || input.shelfHours === 0;
+  const shelfHours = clear_shelf
+    ? undefined
+    : input.shelfHours === undefined
+      ? recipe.shelfHours
+      : read_prep_shelf_hours(input.shelfHours);
+  if (input.shelfHours !== undefined && !clear_shelf && !shelfHours) {
+    return { ok: false, error: 'срок — от 1 часа до 30 дней' };
+  }
+  const next: prep_recipe = { ...recipe, ...(color ? { color } : {}) };
+  if (shelfHours) next.shelfHours = shelfHours;
+  else delete next.shelfHours;
+  const tone = PREP_TONES[read_prep_color(next.color) ?? guess_prep_color(recipe.name)];
+  const bits = [tone.label];
+  if (shelfHours) bits.push(`годен ${format_shelf_hours(shelfHours)}`);
+  else if (clear_shelf) bits.push('без срока');
+  return {
+    ok: true,
+    state: {
+      ...state,
+      prepRecipes: (state.prepRecipes ?? []).map((row) => (row.id === recipe.id ? next : row)),
+    },
+    message: `${recipe.name.trim()}: ${bits.join(' · ')}`,
+    recipeId: recipe.id,
+  };
 }

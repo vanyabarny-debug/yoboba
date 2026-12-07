@@ -10,7 +10,7 @@ import {
   get_item_volumes,
   get_nutrition,
   get_topping_name,
-  get_topping_portion_price_value,
+  get_item_topping_portion_price,
   resolve_volume_id,
 } from '@/lib/product-details';
 import {
@@ -128,7 +128,7 @@ export default function SellerProductSheet({
     };
   }, [open, active, all_items]);
 
-  const topping_price = get_topping_portion_price_value();
+  const topping_price = active ? get_item_topping_portion_price(active) : 0;
   const topping_name = active ? get_topping_name(active) : 'тапиока';
   const show_volumes = active ? item_has_volumes(active) : false;
   const show_toppings = active ? item_has_toppings(active) : false;

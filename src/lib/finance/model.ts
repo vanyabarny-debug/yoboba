@@ -566,6 +566,10 @@ export type prep_recipe = {
   ingredients: Record<string, number>;
   /** как собрать заготовку. кассир видит это свёрнутым внутри шага напитка */
   steps?: prep_step[];
+  /** цвет банки на кассе */
+  color?: string;
+  /** сколько часов партия годна после готовки; нет — срок не считаем */
+  shelfHours?: number;
 };
 
 export function is_prep_recipe_id(id: string) {
@@ -2176,12 +2180,16 @@ function normalize_prep_recipes(raw: unknown, material_ids: Set<string>): prep_r
       }
     }
     const steps = read_prep_steps(o.steps);
+    const color = String(o.color || '').trim();
+    const shelf = Math.round(num(o.shelfHours));
     out.push({
       id,
       name: String(o.name || '').trim(),
       yieldG: Math.max(0, num(o.yieldG)),
       ingredients,
       ...(steps ? { steps } : {}),
+      ...(color ? { color } : {}),
+      ...(shelf > 0 && shelf <= 24 * 30 ? { shelfHours: shelf } : {}),
     });
   }
   return out;
@@ -4139,7 +4147,7 @@ export function project_month_net(
 export function movement_cogs_range(state: finance_state, from: string, to: string) {
   let sold = 0;
   let staff = 0;
-  /** себе за 50%: заказ уже в факте продаж, второй раз в «персонал» не вычитаем */
+  /** себе по себестоимости: заказ уже в факте продаж, второй раз в «персонал» не вычитаем */
   let staff_on_orders = 0;
   let writeoff = 0;
   const a = from <= to ? from : to;

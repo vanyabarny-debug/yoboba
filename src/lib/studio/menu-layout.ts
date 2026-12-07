@@ -342,20 +342,22 @@ export function clean_layout(raw: unknown): board_layout {
       if (key.includes('::') && typeof to === 'string' && to) moves[key] = to;
     }
   }
+  // трёхколоночный лист PIMS → исходная двухколоночная раскладка
+  const from_pims = 'mid' in row;
   return {
-    left: keys(row.left),
-    right: keys(row.right),
-    items,
-    texts,
-    hidden: keys(row.hidden),
-    moves,
+    left: from_pims ? [] : keys(row.left),
+    right: from_pims ? [] : keys(row.right),
+    items: from_pims ? {} : items,
+    texts: from_pims ? {} : texts,
+    hidden: from_pims ? [] : keys(row.hidden),
+    moves: from_pims ? {} : moves,
     price2: row.price2 === 'full' ? 'full' : 'add',
-    head_gap: clean_gap(row.head_gap, MENU_HEAD_GAP),
-    block_gap: clean_gap(row.block_gap, MENU_BLOCK_GAP),
-    logo_scale: clean_scale(row.logo_scale),
-    title_scale: clean_scale(row.title_scale),
-    item_scale: clean_scale(row.item_scale),
-    plate_scale: clean_scale(row.plate_scale),
+    head_gap: from_pims ? MENU_HEAD_GAP : clean_gap(row.head_gap, MENU_HEAD_GAP),
+    block_gap: from_pims ? MENU_BLOCK_GAP : clean_gap(row.block_gap, MENU_BLOCK_GAP),
+    logo_scale: from_pims ? 100 : clean_scale(row.logo_scale),
+    title_scale: from_pims ? 100 : clean_scale(row.title_scale),
+    item_scale: from_pims ? 100 : clean_scale(row.item_scale),
+    plate_scale: from_pims ? 100 : clean_scale(row.plate_scale),
   };
 }
 

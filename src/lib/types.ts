@@ -33,6 +33,52 @@ export type sidebar_ad_slide = {
   is_active: boolean;
 };
 
+export type promo_cmp = 'eq' | 'gte' | 'lte';
+
+export type promo_when =
+  | { type: 'always' }
+  | { type: 'guest_is_new' }
+  | { type: 'guest_orders'; op: promo_cmp; count: number }
+  | { type: 'guest_cups'; op: promo_cmp; count: number }
+  | { type: 'guest_bought_menu'; menu_ids: string[]; op: promo_cmp; count: number }
+  | { type: 'guest_bought_category'; categories: string[]; op: promo_cmp; count: number }
+  | { type: 'days_since_first'; op: 'lte' | 'gte'; days: number }
+  | { type: 'days_since_last'; op: 'lte' | 'gte'; days: number }
+  | { type: 'cart_has_menu'; menu_ids: string[] }
+  | { type: 'cart_has_category'; categories: string[] }
+  | { type: 'cart_qty'; op: 'gte' | 'lte'; qty: number }
+  | { type: 'weekday'; days: number[] };
+
+export type promo_then =
+  | { type: 'discount_pct'; value: number; target: 'check' | 'matching' }
+  | { type: 'discount_rub'; value: number; target: 'check' | 'matching' }
+  | { type: 'student' }
+  | { type: 'script'; title: string; body: string };
+
+export type promo_rule = {
+  id: string;
+  when: promo_when[];
+  then: promo_then[];
+};
+
+export type promo_pos = {
+  auto: boolean;
+  menu_ids?: string[];
+  categories?: string[];
+  rules: promo_rule[];
+};
+
+export type guest_purchases = {
+  orders: number;
+  cups: number;
+  first_at: string | null;
+  last_at: string | null;
+  days_since_first: number | null;
+  days_since_last: number | null;
+  by_menu?: Record<string, number>;
+  by_category?: Record<string, number>;
+};
+
 export type promo_banner = {
   id: string;
   title: string;
@@ -51,6 +97,8 @@ export type promo_banner = {
   /** затемнение сверху или снизу кадра */
   image_vignette?: promo_image_vignette | null;
   is_active: boolean;
+  /** касса: автоскидки, условия, команды бариста */
+  pos?: promo_pos;
 };
 
 export type menu_badge_color = 'pink' | 'accent' | 'orange' | 'green' | 'purple' | 'dark';
@@ -99,6 +147,11 @@ export type menu_item = {
   is_available: boolean;
   /** в архиве админки — не в основном списке меню */
   archived?: boolean;
+  /** касса сняла с сайта: закончился / нет ингредиента / … */
+  hidden_reason?: string | null;
+  hidden_note?: string | null;
+  hidden_at?: string | null;
+  hidden_by?: string | null;
   recommendations: string[];
   prep_minutes?: number;
   badge_text?: string;

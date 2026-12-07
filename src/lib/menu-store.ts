@@ -5,15 +5,21 @@ import { default_category_heading_styles } from '@/lib/heading-style';
 import {
   drop_item_category,
   item_categories,
+  item_in_category,
   rename_item_category,
   set_item_categories,
 } from '@/lib/menu-item-categories';
 
-export const store_version = 111;
+export const store_version = 119;
+
+const coffee_item_ids = new Set(['americano', 'cappuccino', 'latte']);
 
 export const WARM_DRINKS_CATEGORY = 'тёплые напитки';
 export const CLASSIC_CATEGORY = 'классика';
+/** админ переименовал «напиток месяца» → этот слот */
+export const MONTH_DRINK_CATEGORY = 'осенний дроп';
 const folded_warm_categories = new Set(['матча & таро']);
+const folded_month_categories = new Set(['напиток месяца']);
 
 /** снятые с меню эксперименты — не возвращать через merge */
 export const dropped_menu_item_ids = new Set(['malinovy-fuz', 'taisky-chai']);
@@ -34,8 +40,7 @@ export const retired_item_ids = new Set([
   'golubaya-laguna',
   'subzero',
   'tropichesky-limonad',
-  'klubnichny-limonad',
-  'nezhnaya-roza',
+  'glintvein',
   ...dropped_menu_item_ids,
   ...iced_only_ids,
   ...dual_temp_led_ids,
@@ -45,10 +50,11 @@ export const retired_item_names = new Set([
   'сабзиро',
   'тропический фьюжн',
   'малиновый фуз',
-  'клубничный лимонад',
-  'нежная роза',
   'тайский чай',
 ]);
+
+/** ошибочно ушли в архив вместе с экспериментами — вернуть в живое меню */
+const restored_live_ids = new Set(['klubnichny-limonad', 'nezhnaya-roza']);
 
 export function is_retired_menu_item(item: Pick<menu_item, 'id' | 'name'>): boolean {
   return (
@@ -57,15 +63,29 @@ export function is_retired_menu_item(item: Pick<menu_item, 'id' | 'name'>): bool
   );
 }
 
+export const COFFEE_CATEGORY = 'кофе';
+
 export const default_categories = [
   WARM_DRINKS_CATEGORY,
   CLASSIC_CATEGORY,
   'лимонады',
   'на фруктовом пюре',
   'молочные',
-  'напиток месяца',
+  COFFEE_CATEGORY,
   'комбо',
 ];
+
+function with_default_categories(categories: string[]) {
+  const out = fold_warm_drink_categories(categories);
+  for (const cat of default_categories) {
+    if (!out.includes(cat)) {
+      const combo_i = out.indexOf('комбо');
+      if (combo_i >= 0) out.splice(combo_i, 0, cat);
+      else out.push(cat);
+    }
+  }
+  return out;
+}
 
 export function fold_warm_drink_categories(categories: string[]): string[] {
   const out: string[] = [];
@@ -86,7 +106,9 @@ export function fold_warm_drink_categories(categories: string[]): string[] {
       }
       continue;
     }
-    out.push(category);
+    const folded = folded_month_categories.has(category) ? MONTH_DRINK_CATEGORY : category;
+    if (out.includes(folded)) continue;
+    out.push(folded);
   }
   if (!warm_placed) out.unshift(WARM_DRINKS_CATEGORY);
   if (!classic_placed) {
@@ -96,12 +118,31 @@ export function fold_warm_drink_categories(categories: string[]): string[] {
   return out;
 }
 
-/** старые слитые категории → «тёплые напитки»; выбранные в админке категории не трогаем */
+function fold_category_name(name: string) {
+  if (folded_warm_categories.has(name)) return WARM_DRINKS_CATEGORY;
+  if (folded_month_categories.has(name) || name === MONTH_DRINK_CATEGORY) return MONTH_DRINK_CATEGORY;
+  return name;
+}
+
+/** старые имена категорий → текущие; переименование «напиток месяца» не откатываем */
 function fold_legacy_categories(item: menu_item): menu_item {
-  const cats = item_categories(item);
-  if (!cats.some((c) => folded_warm_categories.has(c))) return item;
-  const fold = (c: string) => (folded_warm_categories.has(c) ? WARM_DRINKS_CATEGORY : c);
-  return set_item_categories({ ...item, category: fold(item.category) }, cats.map(fold));
+  const next_cats = [...new Set(item_categories(item).map(fold_category_name))];
+  const primary = fold_category_name(item.category);
+  return set_item_categories(
+    { ...item, category: next_cats.includes(primary) ? primary : next_cats[0] || primary },
+    next_cats
+  );
+}
+
+/** как на сайте: доступные, не в архиве */
+export function guest_visible_items(items: menu_item[]) {
+  return items.filter((item) => item.is_available !== false && item.archived !== true);
+}
+
+export function guest_visible_categories(categories: string[], items: menu_item[]) {
+  const live = guest_visible_items(items);
+  const source = categories.length ? categories : default_categories;
+  return source.filter((cat) => live.some((item) => item_in_category(item, cat)));
 }
 
 const local = (name: string) => `/images/menu/${name}.png`;
@@ -220,6 +261,15 @@ export const default_menu_items: menu_item[] = [
     hot: true,
     recommendations: ['masala-chai', 'taro'],
   }),
+  item('glintvein', 'глинтвейн', 420, WARM_DRINKS_CATEGORY, `${local('glintvein')}?v=27`, {
+    composition: 'ягодный концентрат\nспеции\nапельсин\nкорица',
+    volumes: vols(420, 490),
+    cold: false,
+    hot: true,
+    archived: true,
+    is_available: false,
+    recommendations: ['masala-chai', 'kakao'],
+  }),
   item('original-black-led', 'чёрный сахар', 390, CLASSIC_CATEGORY, `${local('original-black-led')}?v=25`, {
     composition: 'чёрный чай, молоко, тапиока, сироп «чёрный сахар», лёд',
     volumes: vols(390, 450),
@@ -242,7 +292,6 @@ export const default_menu_items: menu_item[] = [
     recommendations: ['vanilny-milktea', 'original-black-led', 'cherny-karamel'],
   }),
   item('klubnichny-limonad', 'клубничный лимонад', 319, 'лимонады', local('klubnichny-limonad'), {
-    is_available: false,
     composition: 'газированная вода, концентрат клубники, джус-боллы с соком клубники, лёд',
     volumes: vols(319, 390),
     cold: true,
@@ -279,7 +328,6 @@ export const default_menu_items: menu_item[] = [
     recommendations: ['klubnika-mango'],
   }),
   item('nezhnaya-roza', 'нежная роза', 420, 'молочные', local('nezhnaya-roza'), {
-    is_available: false,
     composition: 'молоко, концентрат клубники, джус-боллы с соком клубники, розовая вода, лёд',
     volumes: vols(420, 480),
     cold: true,
@@ -310,15 +358,40 @@ export const default_menu_items: menu_item[] = [
     nutrition: { kcal: 57, protein: 1.6, fat: 1.4, carb: 9.6 },
     recommendations: ['malinovy-yogurt', 'nezhnaya-roza'],
   }),
-  item('subzero', 'сабзиро', 490, 'напиток месяца', local('subzero'), {
+  item('subzero', 'сабзиро', 490, MONTH_DRINK_CATEGORY, local('subzero'), {
     composition:
       'газированная вода, джус-боллы йогурт, сироп «блю кюрасао», много льда, снег, экстракт ментола',
     volumes: [{ ml: 650, add: 0 }],
     cold: true,
     hot: false,
+    archived: true,
     is_available: false,
     recommendations: [],
     badge: { text: 'месяца' },
+  }),
+  item('americano', 'американо', 220, COFFEE_CATEGORY, '', {
+    composition: 'эспрессо\nвода\nсироп — доплата',
+    volumes: [{ ml: 300, add: 0 }],
+    has_toppings: true,
+    cold: false,
+    hot: true,
+    recommendations: ['cappuccino', 'latte'],
+  }),
+  item('cappuccino', 'капучино', 270, COFFEE_CATEGORY, '', {
+    composition: 'эспрессо\nмолоко\nпенка\nсироп — доплата',
+    volumes: [{ ml: 300, add: 0 }],
+    has_toppings: true,
+    cold: false,
+    hot: true,
+    recommendations: ['americano', 'latte'],
+  }),
+  item('latte', 'латте', 290, COFFEE_CATEGORY, '', {
+    composition: 'эспрессо\nмолоко\nсироп — доплата',
+    volumes: [{ ml: 300, add: 0 }],
+    has_toppings: true,
+    cold: false,
+    hot: true,
+    recommendations: ['cappuccino', 'americano'],
   }),
   item('combo-dabl-drop', 'двойной', 719, 'комбо', local('combo-dabl-drop'), {
     composition: '2 напитка 500 мл на выбор',
@@ -588,14 +661,26 @@ export function merge_menu_item_catalog(items: menu_item[], removed_ids: Iterabl
     const fallback = find_default_item(raw, by_id, by_name);
     if (!fallback) return raw;
     const item = fold_legacy_categories(raw);
+    const coffee_sku = coffee_item_ids.has(item.id) || coffee_item_ids.has(fallback.id);
     return {
       ...item,
+      category: coffee_sku ? COFFEE_CATEGORY : item.category,
+      categories: coffee_sku ? [COFFEE_CATEGORY] : item.categories,
+      image_url: coffee_sku ? '' : item.image_url,
       price: typeof item.price === 'number' && Number.isFinite(item.price) ? item.price : fallback.price,
-      volumes: item.volumes?.length ? item.volumes : fallback.volumes,
-      has_toppings: typeof item.has_toppings === 'boolean' ? item.has_toppings : fallback.has_toppings,
-      cold: typeof item.cold === 'boolean' ? item.cold : fallback.cold,
-      hot: typeof item.hot === 'boolean' ? item.hot : fallback.hot,
-      composition: item.composition?.trim() ? item.composition : fallback.composition,
+      volumes: coffee_sku ? fallback.volumes : item.volumes?.length ? item.volumes : fallback.volumes,
+      has_toppings: coffee_sku
+        ? true
+        : typeof item.has_toppings === 'boolean'
+          ? item.has_toppings
+          : fallback.has_toppings,
+      cold: coffee_sku ? false : typeof item.cold === 'boolean' ? item.cold : fallback.cold,
+      hot: coffee_sku ? true : typeof item.hot === 'boolean' ? item.hot : fallback.hot,
+      composition: coffee_sku
+        ? fallback.composition
+        : item.composition?.trim()
+          ? item.composition
+          : fallback.composition,
       nutrition: item.nutrition ?? fallback.nutrition,
       combo: item.combo ?? fallback.combo,
     };
@@ -632,8 +717,7 @@ export function merge_menu_item_catalog(items: menu_item[], removed_ids: Iterabl
       const recommendations = (item.recommendations ?? [])
         .map((id) => dual_temp_led_to_base[id] ?? id)
         .filter((id) => !retired_item_ids.has(id) && !dual_temp_led_ids.has(id));
-      // снятые позиции уходят в архив один раз; вернуть из архива админ может сам
-      const retire = is_retired_menu_item(item) && typeof item.archived !== 'boolean';
+      const retire = is_retired_menu_item(item);
       return {
         ...item,
         ...iced,
@@ -681,7 +765,7 @@ const classic_snapshot_urls: Record<string, string> = {
 function repair_menu_store(store: menu_store): menu_store {
   const defaults = get_default_store();
   const removed = new Set(store.removed_item_ids ?? []);
-  const categories = fold_warm_drink_categories(
+  const categories = with_default_categories(
     store.categories?.length > 0 ? store.categories : defaults.categories
   );
   const default_by_id = new Map(defaults.items.map((i) => [i.id, i]));
@@ -712,26 +796,32 @@ function repair_menu_store(store: menu_store): menu_store {
       removed
     )
   );
+  const have = new Set(items.map((item) => item.id));
   for (const def of defaults.items) {
-    if (!existing_ids.has(def.id) && !removed.has(def.id)) {
+    if (!have.has(def.id) && !existing_ids.has(def.id) && !removed.has(def.id)) {
       items.push({
         ...def,
         is_available: is_retired_menu_item(def) ? false : def.is_available,
         image_url: resolve_image_url(def, def),
       });
+      have.add(def.id);
     }
+  }
+  const heading_styles = {
+    ...default_category_heading_styles,
+    ...(store.category_heading_styles ?? {}),
+  };
+  if (heading_styles['напиток месяца'] && !heading_styles[MONTH_DRINK_CATEGORY]) {
+    heading_styles[MONTH_DRINK_CATEGORY] = heading_styles['напиток месяца'];
   }
   const repaired = {
     version: store_version,
     categories,
     items,
     removed_item_ids: store.removed_item_ids ?? [],
-    category_heading_styles: {
-      ...default_category_heading_styles,
-      ...(store.category_heading_styles ?? {}),
-    },
+    category_heading_styles: heading_styles,
   };
-  if (JSON.stringify(repaired) !== JSON.stringify(store)) {
+  if (typeof window !== 'undefined' && JSON.stringify(repaired) !== JSON.stringify(store)) {
     localStorage.setItem(storage_key, JSON.stringify(repaired));
   }
   return repaired;
@@ -756,18 +846,27 @@ export function upgrade_menu_store(stored: menu_store | null | undefined): menu_
   const defaults = get_default_store();
   // удалённое админом не воскрешаем из каталога по умолчанию
   const removed_item_ids = [...new Set([...(stored.removed_item_ids ?? []), ...dropped_menu_item_ids])];
-  return {
+  const repaired = repair_menu_store({
     version: store_version,
-    categories: fold_warm_drink_categories(
-      stored.categories?.length ? stored.categories : defaults.categories
-    ),
-    items: merge_menu_item_catalog(stored.items, removed_item_ids),
+    categories: stored.categories?.length ? stored.categories : defaults.categories,
+    items: stored.items,
     removed_item_ids,
     category_heading_styles: {
       ...default_category_heading_styles,
       ...(stored.category_heading_styles ?? {}),
     },
-  };
+  });
+  repaired.items = repaired.items.map((item) => {
+    if (!restored_live_ids.has(item.id)) return item;
+    if (item.hidden_reason) {
+      return { ...item, archived: false, is_available: false };
+    }
+    if ((stored.version ?? 0) < 118) {
+      return { ...item, archived: false, is_available: true };
+    }
+    return item;
+  });
+  return repaired;
 }
 
 export function get_menu_store(): menu_store {
@@ -781,9 +880,7 @@ export function get_menu_store(): menu_store {
   try {
     const parsed = JSON.parse(raw) as menu_store;
     if (!parsed.version || parsed.version < store_version) {
-      const upgraded = upgrade_menu_store(parsed);
-      localStorage.setItem(storage_key, JSON.stringify(upgraded));
-      return upgraded;
+      return upgrade_menu_store(parsed);
     }
     return repair_menu_store(parsed);
   } catch {

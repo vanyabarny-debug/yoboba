@@ -8,7 +8,7 @@ export type product_addon = {
   tint: string;
 };
 
-export const site_content_version = 31;
+export const site_content_version = 33;
 
 export type category_nutrition = {
   kcal: number;
@@ -42,6 +42,7 @@ export const default_addons: product_addon[] = [
   { id: 'pudding', name: 'пудинг', price: 55, emoji: '🍮', tint: 'from-orange-50 to-orange-100' },
   { id: 'cream', name: 'взбитые сливки', price: 65, emoji: '☁️', tint: 'from-violet-50 to-violet-100' },
   { id: 'matcha', name: 'доп. матча', price: 70, emoji: '🍵', tint: 'from-lime-50 to-lime-100' },
+  { id: 'syrup', name: 'сироп', price: 40, emoji: '🍯', tint: 'from-amber-50 to-yellow-100' },
 ];
 
 export type site_content_store = {
@@ -64,20 +65,22 @@ const default_category_nutrition: Record<string, category_nutrition> = {
   лимонады: { kcal: 44, protein: 0.2, fat: 0.1, carb: 10.8 },
   'на фруктовом пюре': { kcal: 58, protein: 0.6, fat: 0.4, carb: 13.5 },
   'напиток месяца': { kcal: 42, protein: 0.2, fat: 0.1, carb: 10.2 },
+  кофе: { kcal: 12, protein: 0.4, fat: 0.2, carb: 1.5 },
   комбо: { kcal: 95, protein: 2.5, fat: 3.5, carb: 13 },
 };
 
 const fallback_nutrition: category_nutrition = { kcal: 55, protein: 1.2, fat: 1.3, carb: 10 };
 
 const default_compositions: Record<string, string> = {
-  'тёплые напитки': 'чай, матча или таро, молоко, какао, тапиока или сырная шапка',
-  классика: 'чай, молоко, тапиока, сироп «чёрный сахар» (лёд)',
-  'матча & таро': 'матча или таро, сырная шапка, тапиока (лёд)',
-  молочные: 'молоко, джус-боллы, сироп или концентрат, лёд',
-  лимонады: 'газированная вода, джус-боллы, сироп или концентрат, лёд',
-  'на фруктовом пюре': 'фруктовое пюре, молоко, джус-боллы, лёд',
-  'напиток месяца': 'газированная вода, джус-боллы, сироп, лёд',
-  комбо: 'напитки 500 мл на выбор',
+  'тёплые напитки': 'чай\nматча или таро\nмолоко\nкакао\nтапиока или сырная шапка',
+  классика: 'чай\nмолоко\nтапиока\nсироп «чёрный сахар»\nлёд',
+  'матча & таро': 'матча или таро\nсырная шапка\nтапиока\nлёд',
+  молочные: 'молоко\nджус-боллы\nсироп или концентрат\nлёд',
+  лимонады: 'газированная вода\nджус-боллы\nсироп или концентрат\nлёд',
+  'на фруктовом пюре': 'фруктовое пюре\nмолоко\nджус-боллы\nлёд',
+  'напиток месяца': 'газированная вода\nджус-боллы\nсироп\nлёд',
+  кофе: 'эспрессо\nмолоко или вода\nсироп — доплата',
+  комбо: 'напитки 500 мл\nна выбор',
 };
 
 const default_descriptions: Record<string, string> = {
@@ -88,6 +91,7 @@ const default_descriptions: Record<string, string> = {
   лимонады: 'газированные лимонады с джус-боллами.',
   'на фруктовом пюре': 'напитки на фруктовом пюре с джус-боллами.',
   'напиток месяца': 'лимитированный вкус месяца.',
+  кофе: 'американо, капучино и латте 300 мл; сироп отдельно доплатой.',
   комбо: 'наборы напитков 500 мл на выбор.',
 };
 
@@ -452,17 +456,21 @@ export function get_site_content_store(): site_content_store {
         !seed.pages.some((seed_page) => seed_page.slug === page.slug) &&
         !retired_page_slugs.has(page.slug)
     );
+    const addons_by_id = new Map((parsed.addons ?? []).map((addon) => [addon.id, addon]));
+    for (const addon of seed.addons) {
+      if (!addons_by_id.has(addon.id)) addons_by_id.set(addon.id, addon);
+    }
     const merged = {
       ...seed,
       ...parsed,
       version: site_content_version,
       pages: [...seed_pages, ...extra_pages],
       top_bar_links,
+      addons: [...addons_by_id.values()],
       topping_portion_price: parsed.topping_portion_price ?? 60,
-      category_compositions: {
-        ...default_compositions,
-        ...(parsed.category_compositions ?? {}),
-      },
+      category_compositions: needs_upgrade
+        ? { ...(parsed.category_compositions ?? {}), ...default_compositions }
+        : { ...default_compositions, ...(parsed.category_compositions ?? {}) },
       category_descriptions: {
         ...default_descriptions,
         ...(parsed.category_descriptions ?? {}),

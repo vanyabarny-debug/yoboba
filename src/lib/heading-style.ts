@@ -5,6 +5,7 @@ export type { heading_style };
 
 export const default_category_heading_styles: Record<string, heading_style> = {
   'напиток месяца': 'playful',
+  'осенний дроп': 'playful',
 };
 
 export function resolve_heading_style(

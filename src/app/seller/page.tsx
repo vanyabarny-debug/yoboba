@@ -1668,8 +1668,7 @@ export default function SellerBoard() {
     : prep_stations;
   // пока виджет заготовок никуда не положили на доске менеджмента — он у всех
   const preps_placed = Boolean(board?.placements.some((row) => row.card_id === 'widget:preps'));
-  const show_preps =
-    prep_batches.preps.length > 0 && (!widget_refs || !preps_placed || widget_refs.includes('preps'));
+  const show_preps = !widget_refs || !preps_placed || widget_refs.includes('preps');
   const writeoff_placed = Boolean(board?.placements.some((row) => row.card_id === 'widget:writeoff'));
   const show_writeoff = !widget_refs || !writeoff_placed || widget_refs.includes('writeoff');
 
@@ -2195,6 +2194,7 @@ export default function SellerBoard() {
         <PrepBatchesSheet
           preps={prep_batches.preps}
           materials={prep_batches.materials}
+          catalog={prep_batches.catalog}
           spot_id={shift?.spot_id || ''}
           on_close={() => set_preps_open(false)}
           on_preps={prep_batches.set_preps}

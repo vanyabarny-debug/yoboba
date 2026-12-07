@@ -87,7 +87,9 @@ function normalize_station(state: finance_state, stationId: string) {
 
 function is_prep_shortage(state: finance_state, row: stock_shortage_row) {
   if (row.stationId) return true;
-  return prep_guard_material_ids(state).has(row.materialId);
+  if (prep_guard_material_ids(state).has(row.materialId)) return true;
+  // даже если станция выключена / id кастомный — тапиока и чаи не блокируют магазин
+  return /tapioca|tea_black|tea_jasmine/i.test(row.materialId || '');
 }
 
 function split_shortages(state: finance_state, rows: stock_shortage_row[], mode: stock_check_mode) {
@@ -155,7 +157,12 @@ export async function assert_order_stock(opts: {
   if (!opts.items.length) return { ok: true, prep_warnings: [] };
   const mode = opts.mode ?? 'strict';
   try {
-    await commit_prep_expiry(opts.spotId);
+    if (mode === 'soft_prep') {
+      // магазин не ждёт очередь склада: списание просрочки идёт фоном
+      void commit_prep_expiry(opts.spotId);
+    } else {
+      await commit_prep_expiry(opts.spotId);
+    }
     const [full, menu] = await Promise.all([read_finance_state(), load_menu()]);
     const state = bind_spot(full, opts.spotId);
     const blocked = marinade_stop(state, opts.items, menu);
@@ -192,6 +199,8 @@ export async function assert_order_stock(opts: {
     return { ok: true, prep_warnings: soft };
   } catch (e) {
     console.error('assert_order_stock', e instanceof Error ? e.message : e);
+    // магазин: сбой склада не должен ронять заказ гостя
+    if (mode === 'soft_prep') return { ok: true, prep_warnings: [] };
     return { ok: false, error: 'не удалось проверить склад', shortages: [] };
   }
 }
@@ -207,7 +216,8 @@ export async function record_order_stock(opts: {
   if (!opts.orderId || !opts.items.length) return { ok: true };
   const mode = opts.mode ?? 'strict';
   try {
-    await commit_prep_expiry(opts.spotId);
+    if (mode === 'soft_prep') void commit_prep_expiry(opts.spotId);
+    else await commit_prep_expiry(opts.spotId);
     const menu = await load_menu();
     const spot = resolve_stock_spot(opts.spotId);
     return await mutate_finance_state<{ ok: true } | { ok: false; error: string }>((full) => {
