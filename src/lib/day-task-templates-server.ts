@@ -15,9 +15,23 @@ export async function get_day_task_templates(): Promise<day_task_template[]> {
   const parsed = parse_day_tasks(raw);
   if (!parsed) return default_day_tasks;
 
-  /** старые демо-задачи (фритюр/масло) → заменить на дела из плаката */
+  /** старые демо-задачи (фритюр/масло) и прошлый плакат → регламент смены */
   const legacy = new Set(['journals', 'showcase', 'floor', 'oil-change', 'fryer-clean', 'trash']);
-  if (parsed.length === legacy.size && parsed.every((t) => legacy.has(t.id))) {
+  const poster = new Set([
+    'thermopot',
+    'wipe-equipment',
+    'tapioca-ice',
+    'floors',
+    'restroom-supplies',
+    'restroom-clean',
+    'disinsection',
+    'day-cleaning',
+    'journal-dez',
+    'journal-gen',
+  ]);
+  const ids = new Set(parsed.map((task) => task.id));
+  const same_set = (known: Set<string>) => ids.size === known.size && [...ids].every((id) => known.has(id));
+  if (same_set(legacy) || same_set(poster)) {
     await write_json_store(tasks_key, default_day_tasks);
     return default_day_tasks;
   }

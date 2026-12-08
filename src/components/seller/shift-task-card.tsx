@@ -14,24 +14,6 @@ type props = {
   on_open_guide: () => void;
 };
 
-function task_icon({ className, color }: { className?: string; color: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke={color}
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className || 'h-12 w-12'}
-      aria-hidden
-    >
-      <path d="M9 11l3 3L22 4" />
-      <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-    </svg>
-  );
-}
-
 function info_button({
   open,
   on_toggle,
@@ -50,12 +32,12 @@ function info_button({
         e.stopPropagation();
         on_toggle();
       }}
-      className="absolute right-1.5 top-1.5 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-white/80 text-[11px] font-bold leading-none backdrop-blur-sm active:scale-95"
+      className="absolute right-1.5 top-1.5 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-white/80 text-base font-semibold leading-none backdrop-blur-sm active:scale-95"
       style={{ color }}
-      aria-label={guide ? 'инструкция' : open ? 'скрыть детали' : 'детали задачи'}
+      aria-label="задача"
       aria-pressed={guide ? undefined : open}
     >
-      {guide ? 'i' : open ? '×' : 'i'}
+      ?
     </button>
   );
 }
@@ -223,10 +205,9 @@ export default function ShiftTaskCard({ task, mode, on_open_guide }: props) {
           progress: 1,
           on_click: on_open_guide,
         },
-        createElement(task_icon, {
-          className: 'h-[42%] w-[42%]',
-          color: color.fg,
-        })
+        <span className="select-none text-[52%] font-semibold leading-none" style={{ color: color.fg }}>
+          ?
+        </span>
       );
 
   return (

@@ -4,8 +4,8 @@ import { moscow_today_iso } from '@/lib/order-number';
 import { is_template_active_on, default_schedule } from '@/lib/day-task-templates';
 import type { day_task_block, day_task_proof, day_task_template } from '@/lib/day-task-templates';
 
-/** одно нажатие кнопки: начать → пауза → готово */
-export type day_task_phase = 'pending' | 'running' | 'paused' | 'done';
+/** нажатия: посмотреть задачу → таймер → «да» в готовые */
+export type day_task_phase = 'pending' | 'seen' | 'running' | 'paused' | 'done';
 
 export type day_task = {
   id: string;
@@ -82,6 +82,7 @@ function normalize_phase(raw: string | undefined): day_task_phase {
   if (raw === 'done') return 'done';
   if (raw === 'running' || raw === 'in_progress') return 'running';
   if (raw === 'paused' || raw === 'stopped') return 'paused';
+  if (raw === 'seen') return 'seen';
   return 'pending';
 }
 
@@ -172,7 +173,7 @@ export function live_elapsed_ms(task: day_task, now = Date.now()): number {
   return base;
 }
 
-/** начать → пауза → выполнено */
+/** первое нажатие показывает задачу, второе запускает таймер, «да» завершает */
 export function press_day_task(spot_id: string, task_id: string, day = moscow_today_iso()): day_task[] {
   const now = Date.now();
   const tasks = read_saved(spot_id, day).map((t) => {
@@ -180,24 +181,24 @@ export function press_day_task(spot_id: string, task_id: string, day = moscow_to
     if (t.phase === 'pending') {
       return {
         ...t,
+        phase: 'seen' as const,
+        appeared_at: t.appeared_at || new Date().toISOString(),
+      };
+    }
+    if (t.phase === 'seen') {
+      return {
+        ...t,
         phase: 'running' as const,
         run_started_at: now,
         appeared_at: t.appeared_at || new Date().toISOString(),
       };
     }
-    if (t.phase === 'running') {
-      const add = t.run_started_at ? Math.max(0, now - t.run_started_at) : 0;
-      return {
-        ...t,
-        phase: 'paused' as const,
-        elapsed_ms: (t.elapsed_ms || 0) + add,
-        run_started_at: null,
-      };
-    }
-    if (t.phase === 'paused') {
+    if (t.phase === 'running' || t.phase === 'paused') {
+      const add = t.phase === 'running' && t.run_started_at ? Math.max(0, now - t.run_started_at) : 0;
       return {
         ...t,
         phase: 'done' as const,
+        elapsed_ms: (t.elapsed_ms || 0) + add,
         run_started_at: null,
         done_at: new Date().toISOString(),
         outcome: 'done' as const,

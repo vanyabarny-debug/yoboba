@@ -1,11 +1,13 @@
 'use client';
 
-import { createElement } from 'react';
-import { closing_progress, type closing_task } from '@/lib/closing-checklist';
+import { createElement, useEffect, useState } from 'react';
+import { type closing_task } from '@/lib/closing-checklist';
 import circular_timer from '@/components/seller/circular-timer';
+import { format_press_ms, press_elapsed_ms, type task_press } from '@/lib/task-press';
 
 type props = {
   task: closing_task;
+  press: task_press;
   on_open: () => void;
   missed?: boolean;
 };
@@ -46,24 +48,64 @@ function info_button({
         e.stopPropagation();
         on_toggle();
       }}
-      className="absolute right-1.5 top-1.5 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-white/80 text-[11px] font-bold leading-none backdrop-blur-sm active:scale-95"
+      className="absolute right-1.5 top-1.5 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-white/80 text-base font-semibold leading-none backdrop-blur-sm active:scale-95"
       style={{ color }}
-      aria-label="открыть чек-лист"
+      aria-label="задача"
     >
-      i
+      ?
     </button>
   );
 }
 
-export default function closing_task_card({ task, on_open, missed = false }: props) {
-  const progress = closing_progress(task);
+export default function closing_task_card({ task, press, on_open, missed = false }: props) {
   const is_complete = task.completed_at != null || missed;
+  const timing = !is_complete && (press.phase === 'timing' || press.phase === 'ask');
+  const [now, set_now] = useState(() => Date.now());
+  useEffect(() => {
+    if (!timing) return;
+    const id = window.setInterval(() => set_now(Date.now()), 200);
+    return () => window.clearInterval(id);
+  }, [timing]);
+  const elapsed = press_elapsed_ms(press, now);
   const timer_colors = {
     fill: '#ffffff',
     ring: closing_color.fg,
     text: closing_color.fg,
     track: closing_color.border,
   };
+  const face = is_complete
+    ? createElement(circular_timer, {
+        progress: 1,
+        label: missed ? '—' : '✓',
+        tone: 'handout',
+        colors: timer_colors,
+        fill: true,
+        disabled: true,
+        on_click: on_open,
+      })
+    : timing
+      ? createElement(circular_timer, {
+          progress: Math.min(1, elapsed / (20 * 60_000)),
+          label: format_press_ms(elapsed),
+          sublabel: press.phase === 'ask' ? 'закончили?' : undefined,
+          active: press.phase === 'timing',
+          tone: 'handout',
+          colors: timer_colors,
+          fill: true,
+          hero: true,
+          on_click: on_open,
+        })
+      : (
+          <button
+            type="button"
+            onClick={on_open}
+            aria-label="задача"
+            className="flex h-full w-full items-center justify-center rounded-full border-[5px] bg-white text-[2.6rem] font-semibold leading-none"
+            style={{ borderColor: closing_color.fg, color: closing_color.fg }}
+          >
+            ?
+          </button>
+        );
 
   return (
     <article
@@ -84,16 +126,7 @@ export default function closing_task_card({ task, on_open, missed = false }: pro
       {createElement(
         circle_wrap,
         { under: missed ? 'не закрыл' : is_complete ? 'закрытие ✓' : 'закрытие' },
-        createElement(circular_timer, {
-          progress: progress / 100,
-          label: missed ? '—' : is_complete ? '✓' : `${progress}%`,
-          sublabel: is_complete ? undefined : 'выполнено',
-          tone: 'handout',
-          colors: timer_colors,
-          fill: true,
-          disabled: is_complete,
-          on_click: on_open,
-        })
+        face
       )}
     </article>
   );

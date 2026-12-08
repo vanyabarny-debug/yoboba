@@ -30,6 +30,7 @@ import CashRegisterModal, { type cash_checkout } from '@/components/seller/cash-
 import BaristaAnalyticsPanel from '@/components/seller/barista-analytics';
 import BaristaLoginSheet from '@/components/seller/barista-login-sheet';
 import PosPanel from '@/components/seller/pos-panel';
+import RecipesPanel from '@/components/seller/recipes-panel';
 import prep_pots_hud from '@/components/seller/prep-pots-hud';
 import prep_station_card from '@/components/seller/prep-station-card';
 import prep_batches_card, { PrepBatchesSheet, usePrepBatches } from '@/components/seller/prep-batches';
@@ -59,6 +60,14 @@ import {
   type day_task,
 } from '@/lib/seller-day-tasks';
 import { shift_closed_message, shift_has_ended, shift_is_open, yesterday_iso } from '@/lib/shift-window';
+import {
+  advance_task_press,
+  blank_task_press,
+  decline_task_press,
+  read_task_press,
+  write_task_press,
+  type task_press,
+} from '@/lib/task-press';
 import { board_tile_grid } from '@/lib/seller-tile-grid';
 import { default_seller_access, type seller_access, type seller_right } from '@/lib/seller-access';
 import {
@@ -79,6 +88,7 @@ const seller_panes = [
   { id: 'work', label: 'в работе', right: 'work' },
   { id: 'ready', label: 'готовые', right: 'ready' },
   { id: 'pos', label: 'касса', right: 'pos' },
+  { id: 'recipes', label: 'рецепты', right: 'pos' },
   { id: 'stock', label: 'склад', right: 'stock' },
   { id: 'craft', label: 'крафт', right: 'craft' },
   { id: 'analytics', label: 'аналитика', right: 'analytics' },
@@ -256,6 +266,28 @@ function expand_drinks(o: order, lines: schedule_line[]): drink_row[] {
   }
   const rows: drink_row[] = [];
   for (const item of o.items as order['items']) {
+    const parts = item.combo_components?.filter((part) => part.menu_id && part.name) ?? [];
+    if (parts.length) {
+      const sets = Math.max(1, item.quantity);
+      let n = 0;
+      for (let set = 0; set < sets; set++) {
+        for (const part of parts) {
+          const copies = Math.max(1, part.quantity ?? 1);
+          for (let copy = 0; copy < copies; copy++) {
+            const normalized = normalize_order_item_fields({ name: part.name, volume: part.volume });
+            rows.push({
+              key: `${o.id}:${item.menu_id}:part:${part.menu_id}:${normalized.volume ?? ''}:${n}`,
+              name: normalized.name,
+              menu_id: part.menu_id,
+              prep_minutes: prep_by_menu.get(part.menu_id) || DEFAULT_PREP_MINUTES,
+              volume: normalized.volume,
+            });
+            n += 1;
+          }
+        }
+      }
+      continue;
+    }
     const normalized = normalize_order_item_fields({ name: item.name, volume: item.volume });
     for (let q = 0; q < item.quantity; q++) {
       rows.push({
@@ -365,6 +397,9 @@ export default function SellerBoard() {
   const [revise_busy, set_revise_busy] = useState(false);
   const [revise_error, set_revise_error] = useState('');
   const [task_guide_id, set_task_guide_id] = useState<string | null>(null);
+  const [task_asking, set_task_asking] = useState(false);
+  const [opening_press, set_opening_press] = useState<task_press>(blank_task_press);
+  const [closing_press, set_closing_press] = useState<task_press>(blank_task_press);
   const [day_tasks, set_day_tasks] = useState<day_task[]>([]);
   const [clock, set_clock] = useState(() => Date.now());
   const [task_templates, set_task_templates] = useState<day_task_template[] | null>(null);
@@ -376,6 +411,7 @@ export default function SellerBoard() {
   const [fresh_ids, set_fresh_ids] = useState<Set<string>>(new Set());
   const [unread_new, set_unread_new] = useState(0);
   const [pos_depth, set_pos_depth] = useState(false);
+  const [recipes_depth, set_recipes_depth] = useState(false);
   const [stock_depth, set_stock_depth] = useState(false);
   const [prep_stations, set_prep_stations] = useState<prep_station_view[]>([]);
   const [prep_open_id, set_prep_open_id] = useState<string | null>(null);
@@ -413,7 +449,7 @@ export default function SellerBoard() {
   const { viewport_ref, page_style, width: board_w, height: board_h } = usePageSwipe({
     index: Math.max(0, tab_index),
     count: Math.max(1, panes.length),
-    enabled: !paying && !cook && !revising && !task_guide_id && !need_shift && !need_barista && !switch_barista_open && !prep_open_id && !preps_open && !writeoff_open && !(tab === 'pos' && pos_depth) && !(tab === 'stock' && stock_depth),
+    enabled: !paying && !cook && !revising && !task_guide_id && !need_shift && !need_barista && !switch_barista_open && !prep_open_id && !preps_open && !writeoff_open && !(tab === 'pos' && pos_depth) && !(tab === 'recipes' && recipes_depth) && !(tab === 'stock' && stock_depth),
     on_index: (next) => set_tab(panes[next]?.id ?? panes[0]?.id ?? 'work'),
   });
 
@@ -444,6 +480,7 @@ export default function SellerBoard() {
     set_depth_tab(tab);
     if (tab === 'work') set_unread_new(0);
     if (tab !== 'pos') set_pos_depth(false);
+    if (tab !== 'recipes') set_recipes_depth(false);
     if (tab !== 'stock') set_stock_depth(false);
   }
 
@@ -950,6 +987,16 @@ export default function SellerBoard() {
   }, [seller_id, shift?.spot_id, shift?.shift_date, shift?.address]);
 
   useEffect(() => {
+    if (!opening_task_state?.id) return;
+    set_opening_press(read_task_press(`opening:${opening_task_state.id}`));
+  }, [opening_task_state?.id]);
+
+  useEffect(() => {
+    if (!closing_task_state?.id) return;
+    set_closing_press(read_task_press(`closing:${closing_task_state.id}`));
+  }, [closing_task_state?.id]);
+
+  useEffect(() => {
     let stop = false;
     async function pull() {
       try {
@@ -1117,11 +1164,14 @@ export default function SellerBoard() {
       alert(shift_closed_message);
       return;
     }
+    const before = day_tasks.find((t) => t.id === task_id);
     const next = press_day_task(shift.spot_id, task_id, moscow_today_iso());
     const pressed = next.find((t) => t.id === task_id);
+    if (before?.phase === 'seen' && pressed?.phase === 'running') play_start_chime();
     if (pressed?.phase === 'done') {
       play_task_done_chime();
       set_task_guide_id(null);
+      set_task_asking(false);
       void fetch('/api/seller/shift-log', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -1138,6 +1188,66 @@ export default function SellerBoard() {
       });
     }
     set_day_tasks(next);
+  }
+
+  function cycle_task(task: day_task) {
+    if (!shift?.spot_id) return;
+    if (!shift_is_open()) {
+      alert(shift_closed_message);
+      return;
+    }
+    if (task.phase === 'running' || task.phase === 'paused') {
+      set_task_asking(true);
+      set_task_guide_id(task.id);
+      return;
+    }
+    if (task.phase === 'pending' || task.phase === 'seen') {
+      press_task(task.id);
+      set_task_asking(false);
+      set_task_guide_id(task.id);
+    }
+  }
+
+  function bump_opening() {
+    if (!opening_task_state) return;
+    if (opening_task_state.completed_at) {
+      set_opening_guide_open(true);
+      return;
+    }
+    const id = `opening:${opening_task_state.id}`;
+    const next = advance_task_press(read_task_press(id));
+    write_task_press(id, next);
+    set_opening_press(next);
+    set_opening_guide_open(true);
+  }
+
+  function decline_opening() {
+    if (!opening_task_state) return;
+    const id = `opening:${opening_task_state.id}`;
+    const next = decline_task_press(read_task_press(id));
+    write_task_press(id, next);
+    set_opening_press(next);
+  }
+
+  function bump_closing() {
+    if (!closing_task_state) return;
+    if (closing_task_state.completed_at) {
+      set_closing_guide_open(true);
+      return;
+    }
+    const id = `closing:${closing_task_state.id}`;
+    const next = advance_task_press(read_task_press(id));
+    write_task_press(id, next);
+    set_closing_press(next);
+    set_closing_guide_open(true);
+  }
+
+  function decline_closing() {
+    if (!closing_task_state) return;
+    const id = `closing:${closing_task_state.id}`;
+    const next = decline_task_press(read_task_press(id));
+    write_task_press(id, next);
+    set_closing_press(next);
   }
 
   const update_prep = useCallback(
@@ -1744,14 +1854,16 @@ export default function SellerBoard() {
           ? createElement(opening_task_card, {
               key: 'opening-task',
               task: opening_task_state,
-              on_open: () => set_opening_guide_open(true),
+              press: opening_press,
+              on_open: bump_opening,
             })
           : null}
         {show_closing && closing_task_state
           ? createElement(closing_task_card, {
               key: 'closing-task',
               task: closing_task_state,
-              on_open: () => set_closing_guide_open(true),
+              press: closing_press,
+              on_open: bump_closing,
             })
           : null}
         {open_tasks.map((t) =>
@@ -1759,7 +1871,7 @@ export default function SellerBoard() {
             key: `task-${t.id}`,
             task: t,
             mode: 'work',
-            on_open_guide: () => set_task_guide_id(t.id),
+            on_open_guide: () => cycle_task(t),
           })
         )}
         {in_work.map((o) =>
@@ -1802,6 +1914,7 @@ export default function SellerBoard() {
           ? createElement(opening_task_card, {
               key: 'opening-task-done',
               task: opening_task_state,
+              press: opening_press,
               missed: opening_missed,
               on_open: () => set_opening_guide_open(true),
             })
@@ -1810,6 +1923,7 @@ export default function SellerBoard() {
           ? createElement(closing_task_card, {
               key: 'closing-task-done',
               task: closing_task_state,
+              press: closing_press,
               missed: closing_missed,
               on_open: () => set_closing_guide_open(true),
             })
@@ -1819,7 +1933,10 @@ export default function SellerBoard() {
             key: `task-done-${t.id}`,
             task: t,
             mode: 'done',
-            on_open_guide: () => set_task_guide_id(t.id),
+            on_open_guide: () => {
+              set_task_asking(false);
+              set_task_guide_id(t.id);
+            },
           })
         )}
         {handed_out.map((o) =>
@@ -2156,6 +2273,7 @@ export default function SellerBoard() {
                   spot_address={shift?.address || null}
                 />
               : null}
+            {pane.id === 'recipes' ? <RecipesPanel on_nav_depth={set_recipes_depth} /> : null}
             {pane.id === 'stock'
               ? createElement(seller_inventory, {
                   on_nav_depth: set_stock_depth,
@@ -2255,16 +2373,25 @@ export default function SellerBoard() {
         ? <TaskGuide
             task={guided_task}
             spot_id={shift?.spot_id || ''}
+            asking={task_asking}
             on_press={() => press_task(guided_task.id)}
-            on_close={() => set_task_guide_id(null)}
+            on_ask={() => set_task_asking(true)}
+            on_decline={() => set_task_asking(false)}
+            on_close={() => {
+              set_task_guide_id(null);
+              set_task_asking(false);
+            }}
           />
         : null}
       {opening_guide_open && opening_task_state
         ? <OpeningTaskGuide
             task={opening_task_state}
+            press={opening_press}
             seller_id={seller_id || 'seller'}
             seller_name={seller_name || 'бариста'}
             spot_city={shift?.city}
+            on_advance={bump_opening}
+            on_decline={decline_opening}
             on_close={() => set_opening_guide_open(false)}
             on_update={(updated) => {
               set_opening_task_state(updated);
@@ -2278,8 +2405,11 @@ export default function SellerBoard() {
       {closing_guide_open && closing_task_state
         ? <ClosingTaskGuide
             task={closing_task_state}
+            press={closing_press}
             seller_id={seller_id || 'seller'}
             seller_name={seller_name || 'бариста'}
+            on_advance={bump_closing}
+            on_decline={decline_closing}
             on_close={() => set_closing_guide_open(false)}
             on_update={(updated) => {
               set_closing_task_state(updated);

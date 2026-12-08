@@ -7,6 +7,7 @@ import { mark_shift_row } from '@/lib/shift-log-server';
 import { is_opening_complete, type opening_checklist_item, type opening_task } from '@/lib/opening-checklist';
 import {
   checklist_items_for_new_task,
+  checklist_needs_refresh,
   enrich_checklist_items,
   template_proof_for_item,
 } from '@/lib/checklist-task-enrich';
@@ -122,11 +123,41 @@ export async function GET(request: NextRequest) {
     .eq('id', task_id)
     .single();
 
-  const { data: items_data } = await supabase
+  let { data: items_data } = await supabase
     .from('opening_checklist_items')
     .select('*')
     .eq('opening_task_id', task_id)
     .order('item_order');
+
+  if (!task_data?.completed_at) {
+    const lines = await checklist_items_for_new_task('opening');
+    const current = (items_data || []).map((item: opening_checklist_item) => ({
+      is_checked: item.is_checked,
+      item_text: item.item_text,
+    }));
+    if (checklist_needs_refresh(current, lines)) {
+      const { error: delete_error } = await supabase
+        .from('opening_checklist_items')
+        .delete()
+        .eq('opening_task_id', task_id);
+      if (!delete_error) {
+        await supabase.from('opening_checklist_items').insert(
+          lines.map((text, index) => ({
+            opening_task_id: task_id,
+            item_order: index + 1,
+            item_text: text,
+            is_checked: false,
+          }))
+        );
+        const reloaded = await supabase
+          .from('opening_checklist_items')
+          .select('*')
+          .eq('opening_task_id', task_id)
+          .order('item_order');
+        items_data = reloaded.data;
+      }
+    }
+  }
 
   const base_items = (items_data || []).map((item: opening_checklist_item) => ({
     id: item.id,

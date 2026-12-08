@@ -16,6 +16,16 @@ type db_item = {
   checked_by: string | null;
 };
 
+export function checklist_needs_refresh(
+  items: { is_checked: boolean; item_text: string }[],
+  lines: string[]
+) {
+  if (!lines.length) return false;
+  if (items.some((item) => item.is_checked)) return false;
+  if (items.length !== lines.length) return true;
+  return items.some((item, index) => item.item_text !== lines[index]);
+}
+
 export async function checklist_items_for_new_task(kind: checklist_kind) {
   const bundle = await get_shift_checklist_templates();
   return template_texts(section_for_kind(bundle, kind));

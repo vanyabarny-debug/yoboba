@@ -27,15 +27,45 @@ export async function get_sellers(): Promise<seller[]> {
   return load_sellers();
 }
 
+/** латиница, которую часто путают с кириллицей в логинах (c/с, o/о…) */
+const latin_lookalikes: Record<string, string> = {
+  a: 'а',
+  b: 'в',
+  c: 'с',
+  e: 'е',
+  h: 'н',
+  k: 'к',
+  m: 'м',
+  o: 'о',
+  p: 'р',
+  t: 'т',
+  x: 'х',
+  y: 'у',
+};
+
+export function fold_staff_login(value: string) {
+  const lower = value.trim().toLowerCase();
+  if (!/[а-яё]/.test(lower)) return lower;
+  return lower.replace(/[abcehkmoptxy]/g, (ch) => latin_lookalikes[ch] || ch);
+}
+
 export async function find_seller_by_credentials(
   login: string,
   password: string
 ): Promise<seller | null> {
-  const normalized = login.trim().toLowerCase();
+  const folded = fold_staff_login(login);
   const sellers = await load_sellers();
-  const seller = sellers.find((s) => s.is_active && s.login.toLowerCase() === normalized) || null;
+  const seller =
+    sellers.find((s) => s.is_active && fold_staff_login(s.login) === folded) ||
+    sellers.find((s) => s.is_active && fold_staff_login(s.name) === folded) ||
+    null;
   if (!seller || !verify_staff_password(seller.password, password)) return null;
   let changed = false;
+  const cleaned_login = fold_staff_login(seller.login);
+  if (cleaned_login !== seller.login) {
+    seller.login = cleaned_login;
+    changed = true;
+  }
   if (!is_hashed_password(seller.password)) {
     seller.password = hash_staff_password(password);
     changed = true;
@@ -55,7 +85,7 @@ export async function upsert_seller(
   const idx = sellers.findIndex((s) => s.id === input.id);
   const record: seller = {
     ...input,
-    login: input.login.trim().toLowerCase(),
+    login: fold_staff_login(input.login),
     role_title: (input.role_title || 'бариста').trim().slice(0, 40) || 'бариста',
     access: parse_seller_access(input.access),
     push_categories: parse_push_categories(input.push_categories),

@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { play_start_chime } from '@/lib/order-chime';
 import { day_task_media_url, type day_task_proof } from '@/lib/day-task-templates';
 import { live_elapsed_ms, type day_task } from '@/lib/seller-day-tasks';
 
@@ -30,12 +29,18 @@ function accept_for(proof: day_task_proof) {
 export default function TaskGuide({
   task,
   spot_id,
+  asking,
   on_press,
+  on_ask,
+  on_decline,
   on_close,
 }: {
   task: day_task;
   spot_id: string;
+  asking: boolean;
   on_press: () => void;
+  on_ask: () => void;
+  on_decline: () => void;
   on_close: () => void;
 }) {
   const blocks = task.blocks.length ? task.blocks : [];
@@ -87,9 +92,11 @@ export default function TaskGuide({
     set_error('');
   }
 
+  const finishing = asking && (task.phase === 'running' || task.phase === 'paused');
+
   async function press() {
     if (busy || task.phase === 'done') return;
-    if (task.phase === 'paused' && task.proof !== 'none') {
+    if (finishing && task.proof !== 'none') {
       if (!file) {
         set_error(proof_label(task.proof));
         return;
@@ -118,7 +125,6 @@ export default function TaskGuide({
         set_busy(false);
       }
     }
-    if (task.phase === 'pending') play_start_chime();
     on_press();
   }
 
@@ -189,7 +195,7 @@ export default function TaskGuide({
       </div>
 
       <div className="flex shrink-0 flex-col items-center px-6 pb-8 pt-4">
-        {task.proof !== 'none' && task.phase !== 'done' ? (
+        {task.proof !== 'none' && finishing ? (
           <div className="mb-4 flex w-full max-w-sm flex-col items-center text-center">
             <input
               ref={input_ref}
@@ -218,12 +224,34 @@ export default function TaskGuide({
           </div>
         ) : null}
         {error ? <p className="mb-3 text-center text-sm text-red-500">{error}</p> : null}
-        {timing ? (
+        {finishing ? (
+          <div className="flex w-full max-w-sm flex-col items-center">
+            <p className="text-lg font-semibold">вы закончили?</p>
+            <div className="mt-4 flex w-full gap-3">
+              <button
+                type="button"
+                onClick={on_decline}
+                disabled={busy}
+                className="h-14 flex-1 rounded-full border border-neutral-300 text-base disabled:opacity-50"
+              >
+                нет
+              </button>
+              <button
+                type="button"
+                onClick={() => void press()}
+                disabled={busy}
+                className="h-14 flex-1 rounded-full bg-neutral-900 text-base text-white disabled:opacity-50"
+              >
+                {busy ? 'сохраняю…' : 'да'}
+              </button>
+            </div>
+          </div>
+        ) : timing ? (
           <button
             type="button"
-            onClick={() => void press()}
+            onClick={on_ask}
             disabled={busy}
-            aria-label={task.phase === 'paused' ? 'завершить задачу' : 'пауза'}
+            aria-label="спросить, закончена ли задача"
             className="relative h-44 w-44 rounded-full disabled:opacity-60"
             style={{
               background: timed
@@ -233,16 +261,10 @@ export default function TaskGuide({
           >
             <span className="absolute inset-[7px] flex flex-col items-center justify-center rounded-full bg-white">
               <span className="text-4xl font-semibold tabular-nums tracking-tight">
-                {timed ? format_watch(elapsed) : task.phase === 'paused' ? 'пауза' : 'идёт'}
+                {timed ? format_watch(elapsed) : 'идёт'}
               </span>
               <span className="mt-1 text-xs text-neutral-400">
-                {busy
-                  ? 'отправляю…'
-                  : task.phase === 'paused'
-                    ? 'ещё раз — готово'
-                    : timed
-                      ? `из ${task.expected_minutes} мин`
-                      : 'нажмите — пауза'}
+                {timed ? `из ${task.expected_minutes} мин` : 'ещё раз'}
               </span>
             </span>
           </button>
@@ -253,7 +275,7 @@ export default function TaskGuide({
             disabled={busy || task.phase === 'done'}
             className="h-14 w-full max-w-sm rounded-full bg-neutral-900 text-base text-white disabled:opacity-50"
           >
-            {task.phase === 'done' ? 'выполнено' : 'начать выполнение'}
+            {task.phase === 'done' ? 'выполнено' : 'таймер'}
           </button>
         )}
       </div>

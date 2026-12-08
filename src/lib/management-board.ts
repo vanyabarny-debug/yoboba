@@ -132,6 +132,29 @@ export function empty_management_store(): management_store {
   return { overrides: {}, customs: [], placements: [] };
 }
 
+/** если дневные карточки ещё никому не разложены — они у всех точек и всех сотрудников */
+export function ensure_day_tasks_for_everyone(
+  store: management_store,
+  tasks: day_task_template[]
+): management_store {
+  const live = new Set(tasks.map((task) => `day:${task.id}`));
+  const kept = store.placements.filter((row) => !row.card_id.startsWith('day:') || live.has(row.card_id));
+  const has_live = kept.some((row) => live.has(row.card_id));
+  if (has_live) {
+    return kept.length === store.placements.length ? store : { ...store, placements: kept };
+  }
+  const seeded: placement[] = tasks.map((task) => ({
+    id: `place-all-${task.id}`,
+    card_id: `day:${task.id}`,
+    spot_id: null,
+    seller_id: null,
+  }));
+  return {
+    ...store,
+    placements: [...kept.filter((row) => !row.card_id.startsWith('day:')), ...seeded],
+  };
+}
+
 export function new_custom_id() {
   return `custom-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }

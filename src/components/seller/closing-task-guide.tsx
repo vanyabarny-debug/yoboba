@@ -6,7 +6,9 @@ import {
   ChecklistInstructionMedia,
   ChecklistProofPreview,
 } from '@/components/seller/checklist-item-actions';
+import type { task_press } from '@/lib/task-press';
 import type { seller_shift_record } from '@/lib/types';
+import TaskPressBar from '@/components/seller/task-press-bar';
 
 // Звук при отметке пункта
 function play_check_sound() {
@@ -53,18 +55,24 @@ function play_complete_sound() {
 
 export default function ClosingTaskGuide({
   task,
+  press,
   seller_id,
   seller_name,
   on_close,
   on_update,
   on_shift,
+  on_advance,
+  on_decline,
 }: {
   task: closing_task;
+  press: task_press;
   seller_id: string;
   seller_name: string;
   on_close: () => void;
   on_update: (updated: closing_task) => void;
   on_shift?: (shift: seller_shift_record) => void;
+  on_advance: () => void;
+  on_decline: () => void;
 }) {
   const [busy, set_busy] = useState(false);
   const [error, set_error] = useState('');
@@ -183,6 +191,56 @@ export default function ClosingTaskGuide({
     }
   }
 
+  async function confirm_done() {
+    if (busy || task.completed_at) return;
+    set_busy(true);
+    set_error('');
+    try {
+      if (!task.started_at) {
+        const res = await fetch('/api/seller/closing-task', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            task_id: task.id,
+            seller_id,
+            seller_name,
+            spot_id: task.spot_id || undefined,
+          }),
+        });
+        if (!res.ok) {
+          const data = (await res.json()) as { error?: string };
+          set_error(data.error || 'не удалось начать задачу');
+          return;
+        }
+        on_update({
+          ...task,
+          started_at: new Date().toISOString(),
+          seller_id,
+          seller_name,
+        });
+      }
+      for (const item of task.items) {
+        if (item.is_checked) continue;
+        if (item.proof && item.proof !== 'none' && !item.proof_media) {
+          set_error('для части пунктов нужно фото или видео');
+          return;
+        }
+        const data = await patch_item(item.id, true);
+        on_update(data.task);
+        if (data.shift) on_shift?.(data.shift);
+        if (data.task.completed_at) {
+          play_complete_sound();
+          return;
+        }
+      }
+    } catch (err) {
+      set_error(err instanceof Error ? err.message : 'не удалось завершить');
+    } finally {
+      set_busy(false);
+    }
+  }
+
   async function on_proof_file(file: File | undefined) {
     const item = task.items.find((i) => i.id === pending_id);
     if (!file || !item) return;
@@ -240,7 +298,7 @@ export default function ClosingTaskGuide({
         <span className="w-16" />
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 pb-8">
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4">
         <div className="mx-auto max-w-md">
           <p className="text-center text-sm uppercase tracking-[0.16em] text-orange-600">
             закрытие смены
@@ -380,6 +438,15 @@ export default function ClosingTaskGuide({
           ) : null}
         </div>
       </div>
+      {task.completed_at ? null : (
+        <TaskPressBar
+          press={press}
+          busy={busy}
+          on_advance={on_advance}
+          on_decline={on_decline}
+          on_yes={() => void confirm_done()}
+        />
+      )}
     </div>
   );
 }

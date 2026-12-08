@@ -8,6 +8,7 @@ import { parse_shift_checklist_bundle } from '@/lib/shift-checklist-templates';
 import {
   build_catalog,
   checklist_section_from_card,
+  ensure_day_tasks_for_everyone,
   parse_management_store,
   patched_day_tasks,
   type board_card,
@@ -70,7 +71,13 @@ async function sync_sources(store: management_store) {
 
 export async function read_management_board(): Promise<management_payload> {
   const raw = await read_json_store<unknown>(store_key, { overrides: {}, customs: [], placements: [] });
-  const store = parse_management_store(raw);
+  let store = parse_management_store(raw);
+  const tasks = await get_day_task_templates();
+  const next = ensure_day_tasks_for_everyone(store, tasks);
+  if (JSON.stringify(next.placements) !== JSON.stringify(store.placements)) {
+    await write_json_store(store_key, next);
+    store = next;
+  }
   return { store, cards: await catalog(store) };
 }
 

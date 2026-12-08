@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { session_cookie } from '@/lib/session';
 import { hash_staff_password, min_staff_password_length } from '@/lib/password-hash';
-import { delete_seller, get_sellers, upsert_seller } from '@/lib/sellers-server';
+import { delete_seller, fold_staff_login, get_sellers, upsert_seller } from '@/lib/sellers-server';
 import { parse_push_categories } from '@/lib/push-categories';
 import { parse_seller_access } from '@/lib/seller-access';
 import { parse_schedule, seller_month_pay } from '@/lib/staff-schedule';
@@ -52,10 +52,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'заполните имя и логин' }, { status: 400 });
   }
 
-  const login = body.login.trim().toLowerCase();
+  const login = fold_staff_login(body.login);
   const sellers = await get_sellers();
   const duplicate = sellers.find(
-    (s) => s.login.toLowerCase() === login && s.id !== body.id
+    (s) => fold_staff_login(s.login) === login && s.id !== body.id
   );
   if (duplicate) {
     return NextResponse.json({ error: 'такой логин уже есть' }, { status: 409 });
@@ -67,10 +67,10 @@ export async function POST(request: Request) {
     read_admin_account_public(),
     read_pos_account_public(),
   ]);
-  if (admin.login.toLowerCase() === login) {
+  if (fold_staff_login(admin.login) === login) {
     return NextResponse.json({ error: 'такой логин уже у админа' }, { status: 409 });
   }
-  if (pos.login.toLowerCase() === login) {
+  if (fold_staff_login(pos.login) === login) {
     return NextResponse.json({ error: 'такой логин уже у общего входа в кассу' }, { status: 409 });
   }
 
@@ -103,7 +103,7 @@ export async function POST(request: Request) {
   const record = await upsert_seller({
     id: body.id || `seller-${Date.now()}`,
     created_at: existing?.created_at,
-    login: body.login.trim().toLowerCase(),
+    login,
     password,
     password_view,
     name: body.name.trim(),
