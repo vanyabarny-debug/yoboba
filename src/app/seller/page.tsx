@@ -57,8 +57,10 @@ import {
   mark_appeared,
   miss_due_tasks,
   press_day_task,
+  save_day_tasks,
   type day_task,
 } from '@/lib/seller-day-tasks';
+import { merge_remote_progress, pull_day_progress, push_day_progress } from '@/lib/day-task-progress';
 import { shift_closed_message, shift_has_ended, shift_is_open, yesterday_iso } from '@/lib/shift-window';
 import {
   advance_task_press,
@@ -1047,7 +1049,8 @@ export default function SellerBoard() {
     const layout = board;
     const person = seller_id;
     const person_rights = rights;
-    function sync() {
+    let cancelled = false;
+    async function sync() {
       const today = moscow_today_iso();
       const active = assigned_day_templates(
         templates,
@@ -1058,8 +1061,15 @@ export default function SellerBoard() {
         person_rights,
         today
       );
-      const loaded = apply_day_templates(spot, active, today);
-      set_day_tasks(mark_appeared(spot, loaded, new Date(), today));
+      apply_day_templates(spot, active, today);
+      const remote = await pull_day_progress(spot, today);
+      if (cancelled) return;
+      const fresh = apply_day_templates(spot, active, today);
+      const merged = remote ? merge_remote_progress(fresh, remote) : { tasks: fresh, ahead: false };
+      save_day_tasks(spot, merged.tasks, today);
+      const appeared = mark_appeared(spot, merged.tasks, new Date(), today);
+      set_day_tasks(appeared);
+      if (merged.ahead) void push_day_progress(spot, appeared, today);
       if (handed_day_ref.current !== today) {
         handed_day_ref.current = today;
         set_handed([]);
@@ -1068,9 +1078,10 @@ export default function SellerBoard() {
       }
     }
     handed_day_ref.current = moscow_today_iso();
-    const first = window.setTimeout(sync, 0);
-    const id = window.setInterval(sync, 30_000);
+    const first = window.setTimeout(() => void sync(), 0);
+    const id = window.setInterval(() => void sync(), 15_000);
     return () => {
+      cancelled = true;
       window.clearTimeout(first);
       window.clearInterval(id);
     };
@@ -1093,6 +1104,7 @@ export default function SellerBoard() {
     if (!ended_day) return;
     const spot_id = shift.spot_id;
     const tasks = miss_due_tasks(spot_id, ended_day, now);
+    void push_day_progress(spot_id, tasks, ended_day);
     const frame =
       ended_day === today_iso ? window.requestAnimationFrame(() => set_day_tasks(tasks)) : null;
     const same_day = ended_day === today_iso;
@@ -1188,6 +1200,7 @@ export default function SellerBoard() {
       });
     }
     set_day_tasks(next);
+    void push_day_progress(shift.spot_id, next, moscow_today_iso());
   }
 
   function cycle_task(task: day_task) {

@@ -1,4 +1,4 @@
-/** прогресс задач дня — только на этом устройстве, шаблоны приходят с сервера */
+/** локальная копия прогресса. общая отметка «готово» лежит на сервере точки */
 
 import { moscow_today_iso } from '@/lib/order-number';
 import { is_template_active_on, default_schedule } from '@/lib/day-task-templates';
