@@ -61,6 +61,7 @@ export default function NewsTicker({ edit_mode = false, on_edit, embedded = fals
 
   const bar = (
     <div
+      data-news-ticker
       className="relative h-9 overflow-hidden rounded-[10px] sm:h-10"
       style={{ backgroundColor: settings.bg_color, color: settings.text_color }}
     >

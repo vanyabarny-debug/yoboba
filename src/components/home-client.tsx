@@ -4,6 +4,7 @@ import { createElement, useCallback, useEffect, useLayoutEffect, useRef, useStat
 import Link from 'next/link';
 import { create_client } from '@/lib/supabase/client';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { holiday_offer_live } from '@/lib/holiday-offer';
 import MenuGrid from '@/components/menu-grid';
 import MenuGridAdmin from '@/components/admin/menu-grid-admin';
 import ProductDrawer from '@/components/product-drawer';
@@ -1641,6 +1642,7 @@ export default function HomeClient({
 
       <div
         ref={header_ref}
+        data-site-header
         className="sticky mobile-sticky-top z-40 bg-page"
       >
         {createElement(SiteHeader, {
@@ -1679,6 +1681,26 @@ export default function HomeClient({
           on_promo_click: handle_promo_click,
         })}
 
+      {!is_admin_edit && holiday_offer_live() ? (
+        <div className="page-shell pb-3 min-[1024px]:hidden">
+          <Link
+            href="/akciya-novogodnie-podarki"
+            className="flex items-center gap-3 rounded-2xl bg-[#c1181d] px-3 py-2.5 text-white"
+          >
+            <img
+              src="/images/promos/promo-ny.png?v=1"
+              alt=""
+              className="h-16 w-11 shrink-0 rounded-lg object-cover object-top"
+            />
+            <span>
+              <span className="block text-sm font-extrabold leading-tight">новогодние подарки</span>
+              <span className="mt-0.5 block text-xs leading-snug text-white/90">
+                чёрный сахар и зелёный жасмин — 300 ₽ до конца года
+              </span>
+            </span>
+          </Link>
+        </div>
+      ) : null}
       {createElement(NewsTicker, is_admin_edit ? {
         edit_mode: true,
         on_edit: () => {

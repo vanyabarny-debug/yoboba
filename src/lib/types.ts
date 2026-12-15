@@ -31,6 +31,8 @@ export type sidebar_ad_slide = {
   menu_id?: string | null;
   category?: string | null;
   is_active: boolean;
+  /** плакат уже с текстом — нижнюю подпись не рисуем */
+  hide_caption?: boolean;
 };
 
 export type promo_cmp = 'eq' | 'gte' | 'lte';

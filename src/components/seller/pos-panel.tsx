@@ -18,6 +18,7 @@ import { format_phone_input, phone_input_to_e164 } from '@/lib/phone';
 import { parse_pickup_code_input } from '@/lib/pickup-code';
 import { read_json_response } from '@/lib/read-json-response';
 import { category_tile_meta_pos } from '@/lib/category-icons';
+import { holiday_list_price } from '@/lib/holiday-offer';
 import { configured_unit_price, first_volume_id, resolve_volume_id } from '@/lib/product-details';
 import { tile_grid, board_tile_grid } from '@/lib/seller-tile-grid';
 import { calc_order_bonus, FREE_DRINK_BONUS_THRESHOLD } from '@/lib/cart-summary';
@@ -1907,7 +1908,7 @@ export default function PosPanel({
                     {item.name}
                   </span>
                   <span className="block text-xs font-semibold tabular-nums text-neutral-900">
-                    {item.price} ₽
+                    {holiday_list_price(item)} ₽
                   </span>
                 </div>
               </button>

@@ -13,6 +13,7 @@ import {
   get_default_brand_settings,
   subscribe_brand_settings,
 } from '@/lib/brand-store';
+import { holiday_offer_live } from '@/lib/holiday-offer';
 type props = {
   city: string;
   spot?: store_spot | null;
@@ -115,7 +116,10 @@ export default function SiteHeader({
               className="group m-0 inline-flex w-max max-w-full flex-col items-start justify-start gap-2 border-0 bg-transparent p-0 text-left hover:opacity-90 transition-opacity"
               aria-label={`${brand_name} — на главную, все меню`}
             >
-              <BrandWordmark className="text-[32px] sm:text-[38px] leading-none" />
+              <BrandWordmark
+                className="text-[32px] sm:text-[38px] leading-none"
+                ornament={!edit_mode && holiday_offer_live()}
+              />
               <span className="block w-full text-left text-[12px] sm:text-[13px] font-medium leading-tight text-neutral-600">
                 {brand.tagline.split('\n').map((line, i) => (
                   <span key={i} className="block text-left">

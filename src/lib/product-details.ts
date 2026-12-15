@@ -1,3 +1,4 @@
+import { holiday_list_price } from '@/lib/holiday-offer';
 import type { menu_item, menu_nutrition, menu_volume } from '@/lib/types';
 import { item_has_volumes } from '@/lib/cart-summary';
 import {
@@ -77,7 +78,7 @@ export function configured_unit_price(
 ): number {
   return Math.max(
     0,
-    item.price + get_volume_add(item, volume) + topping * get_item_topping_portion_price(item)
+    holiday_list_price(item) + get_volume_add(item, volume) + topping * get_item_topping_portion_price(item)
   );
 }
 

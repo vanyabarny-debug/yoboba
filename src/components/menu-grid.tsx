@@ -17,6 +17,7 @@ import {
   item_show_stock_left,
   item_stock_qty,
 } from '@/lib/menu-stock';
+import { holiday_drink, holiday_list_price } from '@/lib/holiday-offer';
 import { student_line_price } from '@/lib/student-discount';
 
 type props = {
@@ -60,7 +61,9 @@ function DishCard({
   const stock_qty = item_stock_qty(item);
   const show_stock = item_show_stock_left(item);
   const image_ref = useRef<HTMLDivElement>(null);
-  const pay_price = student_line_price(item.price, item, student_verified);
+  const list_price = holiday_list_price(item);
+  const pay_price = student_line_price(list_price, item, student_verified);
+  const holiday = holiday_drink(item.id) && list_price < item.price;
 
   function quick_add() {
     if (!on_quick_add) return;
@@ -133,7 +136,10 @@ function DishCard({
           aria-label={`${item.name}, ${pay_price} рублей — подробнее`}
         >
           {pay_price} ₽
-          {student_verified && pay_price < item.price ? (
+          {holiday && !student_verified ? (
+            <span className="ml-1 text-[11px] font-bold text-neutral-400 line-through">{item.price}</span>
+          ) : null}
+          {student_verified && pay_price < list_price ? (
             <span className="ml-1 text-[11px] font-bold text-accent">−30%</span>
           ) : null}
         </button>

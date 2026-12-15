@@ -192,6 +192,7 @@ export default function SiteChrome({ children }: props) {
 
       <div
         ref={header_ref}
+        data-site-header
         className="sticky mobile-sticky-top z-40 bg-page"
       >
         {createElement(SiteHeader, {

@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { menu_item } from '@/lib/types';
+import { holiday_list_price } from '@/lib/holiday-offer';
 import { highlight_query, search_menu_items } from '@/lib/menu-search';
 import menu_image from '@/components/menu-image';
 import { subscribe_site_content_store } from '@/lib/site-content-store';
@@ -228,7 +229,7 @@ export function MenuSearchResults() {
                     <span className="text-neutral-400">{snippet_label}: </span>
                     {highlighted_text(snippet, query)}
                   </p>
-                  <p className="mt-1 text-xs font-semibold text-neutral-800">{item.price} ₽</p>
+                  <p className="mt-1 text-xs font-semibold text-neutral-800">{holiday_list_price(item)} ₽</p>
                 </div>
               </button>
             </li>

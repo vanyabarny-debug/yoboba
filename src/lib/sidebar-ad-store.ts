@@ -1,7 +1,7 @@
 import type { sidebar_ad_slide } from '@/lib/types';
 import { schedule_publish_catalog } from '@/lib/published-client';
 
-export const sidebar_ad_store_version = 11;
+export const sidebar_ad_store_version = 12;
 
 const storage_key = 'yoboba_sidebar_ad_store';
 const update_event = 'yoboba-sidebar-ad-update';
@@ -10,11 +10,12 @@ export const default_sidebar_interval_ms = 5000;
 
 export const default_sidebar_slides: sidebar_ad_slide[] = [
   {
-    id: 'side-viral',
-    title: 'баблти за просмотры',
-    image_url: '/images/sidebar/slide-viral.png?v=5',
-    link_url: '/akciya-25k-prosmotrov',
+    id: 'side-ny',
+    title: 'новогодние подарки',
+    image_url: '/images/promos/promo-ny.png?v=1',
+    link_url: '/akciya-novogodnie-podarki',
     is_active: true,
+    hide_caption: true,
   },
 ];
 
@@ -57,6 +58,7 @@ function repair_sidebar_store(store: sidebar_ad_store): sidebar_ad_store {
       link_url: upgrading ? def.link_url : existing?.link_url ?? def.link_url,
       menu_id: upgrading ? def.menu_id : existing?.menu_id ?? def.menu_id,
       is_active: upgrading ? def.is_active : existing?.is_active ?? def.is_active,
+      hide_caption: upgrading ? def.hide_caption : existing?.hide_caption ?? def.hide_caption,
     });
   }
 
@@ -68,6 +70,8 @@ function repair_sidebar_store(store: sidebar_ad_store): sidebar_ad_store {
         ...default_sidebar_slides.map((def) => by_id.get(def.id)!),
         ...[...by_id.values()].filter((s) => !default_ids.has(s.id)),
       ];
+
+  slides = slides.filter((s) => s.id !== 'side-viral');
 
   if (!slides.some((s) => s.is_active)) {
     slides = slides.map((s) =>
