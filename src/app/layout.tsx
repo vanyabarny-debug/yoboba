@@ -12,6 +12,7 @@ import PublishedHydrate from '@/components/published-hydrate';
 import active_order_widget from '@/components/active-order-widget';
 import notify_permission_gate from '@/components/notify-permission-gate';
 import HolidaySnow from '@/components/holiday-snow';
+import SiteVisitTracker from '@/components/site-visit-tracker';
 
 export const metadata: Metadata = {
   title: `${BRAND_NAME} — bubble tea`,
@@ -59,6 +60,7 @@ export default function root_layout({
         {createElement(AppSplash)}
         {children}
         {createElement(HolidaySnow)}
+        {createElement(SiteVisitTracker)}
         {createElement(active_order_widget)}
         {createElement(notify_permission_gate)}
       </body>

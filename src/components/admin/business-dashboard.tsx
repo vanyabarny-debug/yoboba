@@ -11,6 +11,7 @@ import DashboardSection from '@/components/admin/finance/dashboard-section';
 import MoneySection from '@/components/admin/finance/money-section';
 import { useAdminSpot } from '@/components/admin/admin-spot-context';
 import { useHydrated } from '@/lib/use-hydrated';
+import SiteTrafficPanel from '@/components/admin/site-traffic-panel';
 
 type stats = {
   orders_today: number;
@@ -21,13 +22,14 @@ type stats = {
   items_today: number;
 };
 
-type pane = 'dash' | 'plan';
+type pane = 'dash' | 'plan' | 'site';
 
 function pane_from_hash(): pane {
   if (typeof window === 'undefined') return 'dash';
   const tab = new URLSearchParams(window.location.search).get('tab');
   // смены и деньги — внутри дашборда
   if (tab === 'plan') return 'plan';
+  if (tab === 'site') return 'site';
   return 'dash';
 }
 
@@ -77,14 +79,26 @@ export default function BusinessDashboard() {
             [
               ['dash', 'дашборд'],
               ['plan', 'план'],
+              ['site', 'сайт'],
             ] as [pane, string][]
           ).map(([id, label]) => (
-            <button key={id} type="button" onClick={() => set_pane(id)} className={`shrink-0 ${pane === id ? chip_active : chip_idle}`}>
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                set_pane(id);
+                const url = new URL(window.location.href);
+                if (id === 'dash') url.searchParams.delete('tab');
+                else url.searchParams.set('tab', id);
+                window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+              }}
+              className={`shrink-0 ${pane === id ? chip_active : chip_idle}`}
+            >
               {label}
             </button>
           ))}
         </div>
-        {finance.state ? (
+        {pane !== 'site' && finance.state ? (
           <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
             <span
               className={`hidden text-xs sm:inline ${
@@ -98,7 +112,9 @@ export default function BusinessDashboard() {
         ) : null}
       </div>
 
-      {finance.loading ? (
+      {pane === 'site' ? (
+        <SiteTrafficPanel />
+      ) : finance.loading ? (
         <p className="text-sm text-neutral-500">загрузка…</p>
       ) : finance.error ? (
         <p className="text-sm text-red-500">{finance.error}</p>
