@@ -229,7 +229,73 @@ export default function KimryThermometer() {
 
   return (
     <>
-      <div className="fixed z-40 left-[calc(0.75rem+var(--safe-left))] bottom-[calc(5.25rem+var(--safe-bottom))] min-[1024px]:left-6 min-[1024px]:bottom-6">
+      {/* Мобильная версия: компактная плашка сразу после новостей */}
+      <div className="page-shell pb-3 min-[1024px]:hidden">
+        <button
+          type="button"
+          onClick={() => set_open(true)}
+          aria-expanded={open}
+          aria-label={
+            temp === null
+              ? 'погода в Кимрах'
+              : `в Кимрах ${format_temp(temp)}, морозная скидка ${discount}%`
+          }
+          className="group flex w-full items-center gap-3 rounded-2xl border border-sky-200/70 bg-gradient-to-r from-[#eef7ff] via-white to-[#f5f9ff] px-3 py-2 text-left shadow-[0_4px_14px_rgba(30,80,140,0.08)] transition-transform active:scale-[0.99]"
+        >
+          <span className="relative block h-[60px] w-[60px] shrink-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/weather/thermometer-dial.webp"
+              alt=""
+              draggable={false}
+              className="absolute inset-0 size-full select-none"
+            />
+            <svg viewBox="0 0 655 655" className="absolute inset-0 size-full overflow-visible" aria-hidden>
+              <g
+                style={{
+                  transform: `rotate(${angle}deg)`,
+                  transformOrigin: `${HUB_X * 655}px ${HUB_Y * 655}px`,
+                  transition: 'transform 1.6s cubic-bezier(0.34, 1.45, 0.5, 1)',
+                }}
+              >
+                <path
+                  d={`M ${HUB_X * 655} ${HUB_Y * 655 - NEEDLE_LEN * 655} L ${HUB_X * 655 + 11} ${HUB_Y * 655} L ${HUB_X * 655} ${HUB_Y * 655 + 24} L ${HUB_X * 655 - 11} ${HUB_Y * 655} Z`}
+                  fill="#1f58c4"
+                />
+              </g>
+              <circle cx={HUB_X * 655} cy={HUB_Y * 655} r="24" fill="#1f58c4" />
+            </svg>
+          </span>
+
+          <span className="min-w-0 flex-1">
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-sky-700/75">
+              погода в кимрах
+            </span>
+            <span className="mt-0.5 flex items-center gap-2">
+              <span className="text-base font-extrabold leading-tight text-neutral-900 tabular-nums">
+                {temp === null ? (data === null ? '…' : 'нет данных') : format_temp(temp)}
+              </span>
+              {discount > 0 ? (
+                <span className="rounded-full bg-[#ff6b6b] px-2 py-0.5 text-xs font-black text-white tabular-nums">
+                  скидка −{discount}%
+                </span>
+              ) : (
+                <span className="text-xs font-medium text-neutral-500">морозная скидка</span>
+              )}
+            </span>
+          </span>
+
+          <span
+            aria-hidden
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-100/80 text-sm font-bold text-sky-800"
+          >
+            →
+          </span>
+        </button>
+      </div>
+
+      {/* Десктоп: плавающий термометр внизу слева */}
+      <div className="fixed z-40 hidden min-[1024px]:block left-6 bottom-6">
         <button
           type="button"
           onClick={() => set_open(true)}
@@ -247,7 +313,7 @@ export default function KimryThermometer() {
             discount={discount}
             loading={data === null}
           />
-          <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] min-[1024px]:text-[13px] font-bold text-neutral-700 shadow-sm backdrop-blur">
+          <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[13px] font-bold text-neutral-700 shadow-sm backdrop-blur">
             погода в кимрах
           </span>
         </button>
