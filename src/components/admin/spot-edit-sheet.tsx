@@ -46,6 +46,8 @@ export default function SpotEditSheet({ spot, on_close, on_save, on_delete }: pr
             yandex_org_id: parse_yandex_org_id(draft.yandex_org_id || ''),
             review_url: (draft.review_url || '').trim(),
             hours: clean_spot_hours(draft.hours) || undefined,
+            lat: typeof draft.lat === 'number' && Number.isFinite(draft.lat) ? draft.lat : undefined,
+            lng: typeof draft.lng === 'number' && Number.isFinite(draft.lng) ? draft.lng : undefined,
           });
           on_close();
         }}
@@ -82,6 +84,35 @@ export default function SpotEditSheet({ spot, on_close, on_save, on_delete }: pr
             placeholder="центр"
             className="mt-1 w-full rounded-xl border border-neutral-200 px-4 py-3 bg-cream/50"
           />
+        </label>
+        <label className="block">
+          <span className="text-sm text-neutral-600">координаты на карте (широта, долгота)</span>
+          <input
+            value={
+              typeof draft.lat === 'number' && typeof draft.lng === 'number'
+                ? `${draft.lat}, ${draft.lng}`
+                : ''
+            }
+            onChange={(e) => {
+              const parts = e.target.value.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
+              if (parts.length >= 2) {
+                const lat = Number(parts[0]);
+                const lng = Number(parts[1]);
+                if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                  set_draft({ ...draft, lat, lng });
+                  return;
+                }
+              }
+              if (!e.target.value.trim()) {
+                set_draft({ ...draft, lat: undefined, lng: undefined });
+              }
+            }}
+            placeholder="56.87266, 37.35634"
+            className="mt-1 w-full rounded-xl border border-neutral-200 px-4 py-3 bg-cream/50"
+          />
+          <span className="mt-1 block text-xs text-neutral-400">
+            для метки на Яндекс Картах и автовыбора ближайшей точки
+          </span>
         </label>
         <label className="block">
           <span className="text-sm text-neutral-600">виджет рейтинга Яндекса</span>

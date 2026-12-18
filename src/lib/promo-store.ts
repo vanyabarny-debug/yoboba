@@ -11,7 +11,7 @@ import {
   standard_promo_vignette,
 } from '@/lib/promo-image-vignette';
 
-export const promo_store_version = 48;
+export const promo_store_version = 49;
 
 const storage_key = 'yoboba_promo_store';
 const update_event = 'yoboba-promo-update';
@@ -20,6 +20,19 @@ const update_event = 'yoboba-promo-update';
 const retired_promo_ids = new Set(['promo-13']);
 
 export const default_promos: promo_banner[] = [
+  {
+    id: 'promo-install-app',
+    title: 'установи\nприложение',
+    subtitle: 'заказ в один тап прямо с экрана телефона',
+    badge: 'приложение',
+    image_url: '/images/promos/promo-install.svg',
+    link_url: '/install',
+    cta_label: 'установить',
+    title_in_image: false,
+    title_layout: standard_promo_title_layout({ font_size: 18 }),
+    image_vignette: standard_promo_vignette(),
+    is_active: true,
+  },
   {
     id: 'promo-14',
     title: 'студентам и\nшкольникам −30%',

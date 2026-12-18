@@ -2,20 +2,49 @@
 
 import { useEffect } from 'react';
 
+export interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+declare global {
+  interface Window {
+    __yoboba_install_prompt?: BeforeInstallPromptEvent | null;
+  }
+}
+
 export default function PwaRegister() {
   useEffect(() => {
-    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+    if (typeof window === 'undefined') return;
 
-    if (process.env.NODE_ENV === 'development') {
-      navigator.serviceWorker.getRegistrations().then((regs) => {
-        regs.forEach((reg) => reg.unregister());
-      });
-      return;
+    const on_before_install = (e: Event) => {
+      e.preventDefault();
+      window.__yoboba_install_prompt = e as BeforeInstallPromptEvent;
+      window.dispatchEvent(new Event('yoboba-install-prompt-ready'));
+    };
+    const on_installed = () => {
+      window.__yoboba_install_prompt = null;
+      window.dispatchEvent(new Event('yoboba-app-installed'));
+    };
+    window.addEventListener('beforeinstallprompt', on_before_install);
+    window.addEventListener('appinstalled', on_installed);
+
+    if ('serviceWorker' in navigator) {
+      if (process.env.NODE_ENV === 'development') {
+        navigator.serviceWorker.getRegistrations().then((regs) => {
+          regs.forEach((reg) => reg.unregister());
+        });
+      } else {
+        navigator.serviceWorker
+          .register('/service-worker.js')
+          .catch((err) => console.error('sw register error:', err));
+      }
     }
 
-    navigator.serviceWorker
-      .register('/service-worker.js')
-      .catch((err) => console.error('sw register error:', err));
+    return () => {
+      window.removeEventListener('beforeinstallprompt', on_before_install);
+      window.removeEventListener('appinstalled', on_installed);
+    };
   }, []);
 
   return null;

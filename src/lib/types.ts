@@ -20,6 +20,9 @@ export type store_spot = {
   review_url?: string;
   /** когда точка работает. пусто — касса не напоминает включить музыку */
   hours?: spot_hours;
+  /** координаты точки для Яндекс Карт и автоопределения ближайшего магазина */
+  lat?: number;
+  lng?: number;
 };
 
 export type sidebar_ad_slide = {

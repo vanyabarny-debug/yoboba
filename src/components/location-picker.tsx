@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import {
-  demo_cities,
   detect_location,
+  get_active_store_cities,
+  get_default_location,
   get_location,
   normalize_city,
   set_location,
@@ -25,12 +26,14 @@ export default function LocationPicker({ on_confirm }: props) {
   const [restored, set_restored] = useState(false);
   if (hydrated && !restored) {
     set_restored(true);
-    const saved = get_location();
+    const saved = get_location() ?? get_default_location();
     if (saved) {
       set_city(saved.city);
       set_detected(true);
     }
   }
+
+  const active_cities = hydrated ? get_active_store_cities() : ['кимры'];
 
   async function handle_detect() {
     set_loading(true);
@@ -40,7 +43,9 @@ export default function LocationPicker({ on_confirm }: props) {
       set_city(loc.city);
       set_detected(true);
     } catch {
-      set_error('не удалось определить — выберите город вручную');
+      const fallback = get_default_location();
+      set_city(fallback.city);
+      set_error('не удалось определить — выбран город по умолчанию');
     }
     set_loading(false);
   }
@@ -67,37 +72,30 @@ export default function LocationPicker({ on_confirm }: props) {
 
       {city && detected && (
         <div className="rounded-xl bg-cream px-4 py-3">
-          <p className="text-xs text-neutral-500">определено</p>
+          <p className="text-xs text-neutral-500">выбран город</p>
           <p className="text-lg font-semibold capitalize">{city}</p>
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={handle_detect}
-        disabled={loading}
-        className="w-full rounded-pill border border-surface bg-white py-3 text-sm font-medium disabled:opacity-50"
-      >
-        {loading ? 'определяем...' : 'определить автоматически'}
-      </button>
-
-      <div className="relative">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-surface" />
-        </div>
-        <div className="relative flex justify-center">
-          <span className="bg-white px-3 text-xs text-neutral-400">или выберите</span>
-        </div>
-      </div>
+      {active_cities.length > 1 && (
+        <button
+          type="button"
+          onClick={handle_detect}
+          disabled={loading}
+          className="w-full rounded-pill border border-surface bg-white py-3 text-sm font-medium disabled:opacity-50"
+        >
+          {loading ? 'определяем...' : 'определить автоматически'}
+        </button>
+      )}
 
       <div className="flex flex-wrap gap-2">
-        {demo_cities.map((c) => (
+        {active_cities.map((c) => (
           <button
             key={c}
             type="button"
             onClick={() => {
               set_city(c);
-              set_detected(false);
+              set_detected(true);
             }}
             className={`rounded-pill px-3 py-1.5 text-sm capitalize transition-colors ${
               city === c
@@ -111,19 +109,6 @@ export default function LocationPicker({ on_confirm }: props) {
       </div>
 
       <form onSubmit={handle_confirm}>
-        <label className="block mb-3">
-          <span className="text-sm text-neutral-600">другой город</span>
-          <input
-            type="text"
-            value={city}
-            onChange={(e) => {
-              set_city(e.target.value);
-              set_detected(false);
-            }}
-            placeholder="введите название"
-            className="mt-1 w-full rounded-xl border border-neutral-200 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-highlight bg-cream/50 capitalize"
-          />
-        </label>
         <button
           type="submit"
           disabled={!city.trim()}

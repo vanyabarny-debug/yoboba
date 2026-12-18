@@ -14,6 +14,8 @@ export const default_spots: store_spot[] = [
     label: 'центр',
     is_active: true,
     yandex_org_id: '79502836324',
+    lat: 56.87266,
+    lng: 37.35634,
   },
 ];
 
@@ -52,6 +54,8 @@ function repair_spot_store(store: spot_store): spot_store {
           : def.yandex_org_id,
       review_url:
         existing && 'review_url' in existing ? existing.review_url : def.review_url,
+      lat: typeof existing?.lat === 'number' ? existing.lat : def.lat,
+      lng: typeof existing?.lng === 'number' ? existing.lng : def.lng,
     });
   }
   let spots = [...by_id.values()];

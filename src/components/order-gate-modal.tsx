@@ -4,7 +4,7 @@ import { BRAND_NAME } from '@/lib/brand';
 
 import { createElement, useState } from 'react';
 import LocationPicker from '@/components/location-picker';
-import { is_city_served, store_cities, type user_location } from '@/lib/location';
+import { get_active_store_cities, is_city_served, type user_location } from '@/lib/location';
 
 type gate_step = 'confirm' | 'prompt' | 'location' | 'pickup';
 
@@ -218,7 +218,7 @@ export default function OrderGateModal({
               выберите город, в котором сможете забрать напиток в точке {BRAND_NAME}
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
-              {store_cities.map((city) => (
+              {get_active_store_cities().map((city) => (
                 <button
                   key={city}
                   type="button"
