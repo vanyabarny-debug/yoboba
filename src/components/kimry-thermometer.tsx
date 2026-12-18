@@ -229,8 +229,8 @@ export default function KimryThermometer() {
 
   return (
     <>
-      {/* Мобильная версия: компактная плашка сразу после новостей */}
-      <div className="page-shell pb-3 min-[1024px]:hidden">
+      {/* Мобильная версия: крупный термометр без заливки сразу после новостей */}
+      <div className="page-shell pb-4 pt-1 flex justify-center min-[1024px]:hidden">
         <button
           type="button"
           onClick={() => set_open(true)}
@@ -240,9 +240,9 @@ export default function KimryThermometer() {
               ? 'погода в Кимрах'
               : `в Кимрах ${format_temp(temp)}, морозная скидка ${discount}%`
           }
-          className="group flex w-full items-center gap-3 rounded-2xl border border-sky-200/70 bg-gradient-to-r from-[#eef7ff] via-white to-[#f5f9ff] px-3 py-2 text-left shadow-[0_4px_14px_rgba(30,80,140,0.08)] transition-transform active:scale-[0.99]"
+          className="group flex flex-col items-center gap-1.5 bg-transparent p-0 transition-transform active:scale-[0.98]"
         >
-          <span className="relative block h-[60px] w-[60px] shrink-0">
+          <span className="relative block w-[210px] aspect-square drop-shadow-[0_12px_26px_rgba(20,45,80,0.22)]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/images/weather/thermometer-dial.webp"
@@ -250,7 +250,41 @@ export default function KimryThermometer() {
               draggable={false}
               className="absolute inset-0 size-full select-none"
             />
+            <span
+              className="absolute z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-[0.45em] py-[0.15em] text-[15px] font-black leading-none tabular-nums"
+              style={{
+                left: `${HUB_X * 100}%`,
+                top: '41%',
+                background: discount > 0 ? '#ff6b6b' : 'rgba(255,255,255,0.88)',
+                color: discount > 0 ? '#fff' : '#4a5868',
+                boxShadow: '0 2px 5px rgba(0,0,0,0.18)',
+              }}
+            >
+              {data === null ? '…' : discount > 0 ? `−${discount}%` : '0%'}
+            </span>
+            <span
+              className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 opacity-65"
+              style={{ left: `${HUB_X * 100}%`, top: '61%', mixBlendMode: 'multiply' }}
+              aria-hidden
+            >
+              <BrandWordmark className="text-[11px]" />
+            </span>
             <svg viewBox="0 0 655 655" className="absolute inset-0 size-full overflow-visible" aria-hidden>
+              <defs>
+                <linearGradient id="kimry-mob-needle" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#1d5fd0" />
+                  <stop offset="55%" stopColor="#2f7bf0" />
+                  <stop offset="100%" stopColor="#0f3f99" />
+                </linearGradient>
+                <radialGradient id="kimry-mob-hub" cx="38%" cy="34%" r="70%">
+                  <stop offset="0%" stopColor="#6ea4ff" />
+                  <stop offset="55%" stopColor="#1f58c4" />
+                  <stop offset="100%" stopColor="#0c2f78" />
+                </radialGradient>
+                <filter id="kimry-mob-shadow" x="-50%" y="-50%" width="200%" height="200%">
+                  <feGaussianBlur stdDeviation="5" />
+                </filter>
+              </defs>
               <g
                 style={{
                   transform: `rotate(${angle}deg)`,
@@ -258,38 +292,26 @@ export default function KimryThermometer() {
                   transition: 'transform 1.6s cubic-bezier(0.34, 1.45, 0.5, 1)',
                 }}
               >
+                <g transform="translate(-6 9)" opacity="0.32" filter="url(#kimry-mob-shadow)">
+                  <path
+                    d={`M ${HUB_X * 655} ${HUB_Y * 655 - NEEDLE_LEN * 655} L ${HUB_X * 655 + 9} ${HUB_Y * 655} L ${HUB_X * 655} ${HUB_Y * 655 + 22} L ${HUB_X * 655 - 9} ${HUB_Y * 655} Z`}
+                    fill="#0b1d3a"
+                  />
+                </g>
                 <path
-                  d={`M ${HUB_X * 655} ${HUB_Y * 655 - NEEDLE_LEN * 655} L ${HUB_X * 655 + 11} ${HUB_Y * 655} L ${HUB_X * 655} ${HUB_Y * 655 + 24} L ${HUB_X * 655 - 11} ${HUB_Y * 655} Z`}
-                  fill="#1f58c4"
+                  d={`M ${HUB_X * 655} ${HUB_Y * 655 - NEEDLE_LEN * 655} L ${HUB_X * 655 + 9} ${HUB_Y * 655} L ${HUB_X * 655} ${HUB_Y * 655 + 22} L ${HUB_X * 655 - 9} ${HUB_Y * 655} Z`}
+                  fill="url(#kimry-mob-needle)"
+                  stroke="#0a2a66"
+                  strokeWidth="1.5"
                 />
               </g>
-              <circle cx={HUB_X * 655} cy={HUB_Y * 655} r="24" fill="#1f58c4" />
+              <circle cx={HUB_X * 655 - 4} cy={HUB_Y * 655 + 6} r="22" fill="#0b1d3a" opacity="0.25" filter="url(#kimry-mob-shadow)" />
+              <circle cx={HUB_X * 655} cy={HUB_Y * 655} r="20" fill="url(#kimry-mob-hub)" stroke="#0a2a66" strokeWidth="1.5" />
+              <ellipse cx={HUB_X * 655 - 6} cy={HUB_Y * 655 - 7} rx="7" ry="4.5" fill="#fff" opacity="0.45" />
             </svg>
           </span>
-
-          <span className="min-w-0 flex-1">
-            <span className="block text-[11px] font-bold uppercase tracking-wider text-sky-700/75">
-              погода в кимрах
-            </span>
-            <span className="mt-0.5 flex items-center gap-2">
-              <span className="text-base font-extrabold leading-tight text-neutral-900 tabular-nums">
-                {temp === null ? (data === null ? '…' : 'нет данных') : format_temp(temp)}
-              </span>
-              {discount > 0 ? (
-                <span className="rounded-full bg-[#ff6b6b] px-2 py-0.5 text-xs font-black text-white tabular-nums">
-                  скидка −{discount}%
-                </span>
-              ) : (
-                <span className="text-xs font-medium text-neutral-500">морозная скидка</span>
-              )}
-            </span>
-          </span>
-
-          <span
-            aria-hidden
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-100/80 text-sm font-bold text-sky-800"
-          >
-            →
+          <span className="text-xs font-bold text-neutral-600">
+            погода в кимрах{temp !== null ? ` · ${format_temp(temp)}` : ''}
           </span>
         </button>
       </div>

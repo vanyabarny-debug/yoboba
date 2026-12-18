@@ -11,7 +11,7 @@ import {
   standard_promo_vignette,
 } from '@/lib/promo-image-vignette';
 
-export const promo_store_version = 51;
+export const promo_store_version = 52;
 
 const storage_key = 'yoboba_promo_store';
 const update_event = 'yoboba-promo-update';
@@ -24,7 +24,7 @@ export const default_promos: promo_banner[] = [
     id: 'promo-install-app',
     title: 'теперь\nв приложении',
     badge: 'приложение',
-    image_url: '/images/promos/promo-app.png?v=2',
+    image_url: '/images/promos/promo-app.png?v=3',
     link_url: '/install',
     cta_label: 'установить',
     title_in_image: false,
