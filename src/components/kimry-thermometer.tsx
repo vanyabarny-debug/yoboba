@@ -47,6 +47,17 @@ function format_temp(temp: number) {
   return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}°`;
 }
 
+/** детерминированные снежинки для фулскрин-мороза */
+const FROST_FLAKES = Array.from({ length: 24 }, (_, idx) => ({
+  id: idx,
+  left: ((idx * 37 + 11) % 96) + 2,
+  size: 3 + (idx % 5) * 2,
+  duration: 5.5 + (idx % 6) * 1.4,
+  delay: -((idx * 1.37) % 8),
+  opacity: 0.25 + (idx % 4) * 0.16,
+  drift: (idx % 2 === 0 ? 1 : -1) * (12 + (idx % 4) * 8),
+}));
+
 function ThermometerDial({
   uid,
   angle,
@@ -247,14 +258,57 @@ export default function KimryThermometer() {
           role="dialog"
           aria-modal="true"
           aria-label="погода в Кимрах и морозная скидка"
-          className="fixed inset-0 z-[70] flex flex-col items-center justify-center px-6 py-8 text-center animate-in fade-in duration-200"
+          className="fixed inset-0 z-[70] flex flex-col items-center justify-center overflow-hidden px-6 py-8 text-center animate-in fade-in duration-200"
         >
+          <style>{`
+            @keyframes kimry-snow-fall {
+              0% { transform: translate3d(0, -10vh, 0) rotate(0deg); }
+              50% { transform: translate3d(var(--drift, 16px), 50vh, 0) rotate(180deg); }
+              100% { transform: translate3d(0, 110vh, 0) rotate(360deg); }
+            }
+            @keyframes kimry-frost-pulse {
+              0%, 100% { opacity: 0.55; transform: scale(1); }
+              50% { opacity: 0.85; transform: scale(1.06); }
+            }
+          `}</style>
+
           <button
             type="button"
             aria-label="закрыть"
             onClick={() => set_open(false)}
-            className="absolute inset-0 bg-[#0d1b2a]/75 backdrop-blur-md"
+            className="absolute inset-0 bg-gradient-to-b from-[#09182b]/85 via-[#0f2744]/82 to-[#091526]/90 backdrop-blur-md"
           />
+
+          {/* морозный иней по краям экрана */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{
+              boxShadow:
+                discount > 0
+                  ? 'inset 0 0 90px 18px rgba(173, 224, 255, 0.34), inset 0 0 28px 4px rgba(255, 255, 255, 0.25)'
+                  : 'inset 0 0 60px 10px rgba(173, 224, 255, 0.16)',
+            }}
+          />
+
+          {/* падающие снежинки и ледяные искры */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+            {FROST_FLAKES.map((f) => (
+              <span
+                key={f.id}
+                className="absolute top-0 rounded-full bg-white"
+                style={{
+                  left: `${f.left}%`,
+                  width: `${f.size}px`,
+                  height: `${f.size}px`,
+                  opacity: discount > 0 ? f.opacity : f.opacity * 0.55,
+                  boxShadow: '0 0 8px rgba(186, 230, 253, 0.85)',
+                  ['--drift' as string]: `${f.drift}px`,
+                  animation: `kimry-snow-fall ${f.duration}s linear ${f.delay}s infinite`,
+                }}
+              />
+            ))}
+          </div>
 
           <button
             type="button"
@@ -266,11 +320,21 @@ export default function KimryThermometer() {
           </button>
 
           <div className="relative z-10 flex w-full max-w-sm flex-col items-center animate-in zoom-in-95 duration-200">
-            <p className="text-xs font-bold uppercase tracking-[0.25em] text-white/70">
+            <p className="text-xs font-bold uppercase tracking-[0.25em] text-sky-200/80">
               морозная скидка · кимры
             </p>
 
-            <div className="mt-5">
+            <div className="relative mt-5">
+              {/* пульсирующее ледяное сияние за циферблатом */}
+              <div
+                aria-hidden
+                className="pointer-events-none absolute -inset-8 rounded-full"
+                style={{
+                  background:
+                    'radial-gradient(circle, rgba(125,211,252,0.42) 0%, rgba(56,189,248,0.12) 48%, rgba(14,165,233,0) 72%)',
+                  animation: 'kimry-frost-pulse 4s ease-in-out infinite',
+                }}
+              />
               <ThermometerDial
                 uid="kimry-hero"
                 angle={angle}
