@@ -81,6 +81,15 @@ export type guest_purchases = {
   by_category?: Record<string, number>;
 };
 
+export type promo_image_crop = {
+  /** позиция по горизонтали, 0..100 (по умолчанию 50) */
+  x: number;
+  /** позиция по вертикали, 0..100 (по умолчанию 50) */
+  y: number;
+  /** масштаб, 1..2.5 (по умолчанию 1) */
+  scale: number;
+};
+
 export type promo_banner = {
   id: string;
   title: string;
@@ -98,6 +107,8 @@ export type promo_banner = {
   title_layout?: promo_title_layout;
   /** затемнение сверху или снизу кадра */
   image_vignette?: promo_image_vignette | null;
+  /** кадрирование картинки в рамке 4:5 */
+  image_crop?: promo_image_crop | null;
   is_active: boolean;
   /** касса: автоскидки, условия, команды бариста */
   pos?: promo_pos;

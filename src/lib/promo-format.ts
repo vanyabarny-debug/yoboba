@@ -1,18 +1,13 @@
-/** единый формат картинок акций: как у «дружбы» */
-export const PROMO_IMAGE_WIDTH = 1024;
-export const PROMO_IMAGE_HEIGHT = 1536;
+/** единый формат картинок новостей/акций: 4:5 */
+export const PROMO_IMAGE_WIDTH = 1080;
+export const PROMO_IMAGE_HEIGHT = 1350;
 /** CSS aspect-ratio */
-export const PROMO_ASPECT_RATIO = '2 / 3';
+export const PROMO_ASPECT_RATIO = '4 / 5';
 /** Tailwind class */
-export const PROMO_ASPECT_CLASS = 'aspect-[2/3]';
+export const PROMO_ASPECT_CLASS = 'aspect-[4/5]';
 
 /** ширина карточки в полоске */
-export const PROMO_CARD_W_MOBILE = 152;
-export const PROMO_CARD_W_DESKTOP = 180;
+export const PROMO_CARD_W_MOBILE = 124;
+export const PROMO_CARD_W_DESKTOP = 188;
 
-/**
- * Картинка — визуал на весь кадр 2:3.
- * Заголовок накладывается в нижней части кадра (CSS), без правки файла.
- */
-export const PROMO_SIZE_HINT =
-  `${PROMO_IMAGE_WIDTH}×${PROMO_IMAGE_HEIGHT} px · 2:3 · как акция «дружба»`;
+export const PROMO_SIZE_HINT = `${PROMO_IMAGE_WIDTH}×${PROMO_IMAGE_HEIGHT} px · 4:5`;

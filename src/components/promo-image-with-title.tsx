@@ -23,6 +23,14 @@ export default function promo_image_with_title({
   on_layout_change,
 }: props) {
   const layout = resolve_promo_title_layout(promo.title_layout);
+  const crop = promo.image_crop;
+  const img_style = crop
+    ? {
+        objectPosition: `${crop.x}% ${crop.y}%`,
+        transform: crop.scale && crop.scale !== 1 ? `scale(${crop.scale})` : undefined,
+        transformOrigin: `${crop.x}% ${crop.y}%`,
+      }
+    : undefined;
 
   return (
     <div className={`relative size-full overflow-hidden bg-neutral-950 ${className}`}>
@@ -30,6 +38,7 @@ export default function promo_image_with_title({
         src={promo.image_url}
         alt=""
         className="absolute inset-0 size-full object-cover object-center select-none"
+        style={img_style}
         draggable={false}
       />
       {createElement(promo_image_vignette_layer, { vignette: promo.image_vignette })}

@@ -363,6 +363,18 @@ export default function PromoBanners({
                           src={promo.image_url}
                           alt=""
                           className="size-full object-cover"
+                          style={
+                            promo.image_crop
+                              ? {
+                                  objectPosition: `${promo.image_crop.x}% ${promo.image_crop.y}%`,
+                                  transform:
+                                    promo.image_crop.scale && promo.image_crop.scale !== 1
+                                      ? `scale(${promo.image_crop.scale})`
+                                      : undefined,
+                                  transformOrigin: `${promo.image_crop.x}% ${promo.image_crop.y}%`,
+                                }
+                              : undefined
+                          }
                         />
                       </span>
                       <span className="w-full px-0.5 text-sm font-extrabold leading-snug text-neutral-900">
@@ -428,37 +440,48 @@ export default function PromoBanners({
                   data-promo-index={index}
                   className={promo_drop_class(
                     index,
-                    `relative flex-shrink-0 w-[164px] sm:w-[188px] aspect-[4/5] rounded-card overflow-hidden isolate transition-[transform,opacity,box-shadow] ${
+                    `relative flex-shrink-0 w-[164px] sm:w-[188px] flex flex-col gap-2 transition-[transform,opacity,box-shadow] ${
                       edit_mode && !promo.is_active ? 'opacity-45' : ''
                     }`
                   )}
                 >
-                  {promo_drag_handle(index, 'absolute top-2 left-2 z-40')}
-                  {promo_move_buttons(promo, index, 'bottom-2 left-2 right-2 justify-center')}
+                  <div className="relative w-full aspect-[4/5] rounded-card overflow-hidden isolate">
+                    {promo_drag_handle(index, 'absolute top-2 left-2 z-40')}
+                    {promo_move_buttons(promo, index, 'bottom-2 left-2 right-2 justify-center')}
+                    <button
+                      type="button"
+                      onClick={() => (edit_mode ? on_edit_promo?.(promo) : on_promo_click(promo))}
+                      className="relative block size-full overflow-hidden text-left hover:brightness-[1.03] transition-[filter,opacity]"
+                    >
+                      {createElement(promo_image_with_title, { promo })}
+                    </button>
+                    {edit_mode &&
+                      on_edit_promo &&
+                      createElement(edit_pencil, {
+                        label: `править «${promo.title}»`,
+                        onClick: () => on_edit_promo(promo),
+                        className: 'absolute top-2 right-2 z-20',
+                      })}
+                  </div>
                   <button
                     type="button"
                     onClick={() => (edit_mode ? on_edit_promo?.(promo) : on_promo_click(promo))}
-                    className="relative block size-full overflow-hidden text-left hover:brightness-[1.03] transition-[filter,opacity]"
+                    className="w-full px-0.5 text-left text-sm font-extrabold leading-snug text-neutral-900 line-clamp-2"
                   >
-                    {createElement(promo_image_with_title, { promo })}
+                    {promo.title.replace(/\n+/g, ' ')}
                   </button>
-                  {edit_mode &&
-                    on_edit_promo &&
-                    createElement(edit_pencil, {
-                      label: `править «${promo.title}»`,
-                      onClick: () => on_edit_promo(promo),
-                      className: 'absolute top-2 right-2 z-20',
-                    })}
                 </div>
               ))}
               {edit_mode && on_add_promo && (
-                <button
-                  type="button"
-                  onClick={on_add_promo}
-                  className="flex-shrink-0 w-[164px] sm:w-[188px] aspect-[4/5] rounded-card border border-dashed border-surface bg-white text-sm text-neutral-500"
-                >
-                  + акция
-                </button>
+                <div className="flex-shrink-0 w-[164px] sm:w-[188px] flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={on_add_promo}
+                    className="w-full aspect-[4/5] rounded-card border border-dashed border-surface bg-white text-sm text-neutral-500"
+                  >
+                    + акция
+                  </button>
+                </div>
               )}
             </div>
           </div>

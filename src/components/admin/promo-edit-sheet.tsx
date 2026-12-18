@@ -1,7 +1,7 @@
 'use client';
 
-import { createElement, useMemo, useState } from 'react';
-import type { promo_banner } from '@/lib/types';
+import { createElement, useMemo, useRef, useState } from 'react';
+import type { promo_banner, promo_image_crop } from '@/lib/types';
 import { admin_sheet } from '@/components/admin/admin-sheet';
 import { ImageUploadButton } from '@/components/admin/image-file-picker';
 import { classify_promo_link, allowed_platform_labels } from '@/lib/promo-link';
@@ -12,7 +12,6 @@ import { useHydrated } from '@/lib/use-hydrated';
 import PromoTitleLayoutEditor from '@/components/admin/promo-title-layout-editor';
 import PromoPosRules from '@/components/admin/promo-pos-rules';
 import { default_promo_title_layout } from '@/lib/promo-title-layout';
-import { default_promo_image_vignette } from '@/lib/promo-image-vignette';
 
 type props = {
   promo: promo_banner | null;
@@ -22,7 +21,10 @@ type props = {
   on_delete?: (id: string) => void;
 };
 
-type target_kind = 'section' | 'link';
+type target_kind = 'none' | 'section' | 'link';
+type preview_tab = 'crop' | 'text';
+
+const DEFAULT_CROP: promo_image_crop = { x: 50, y: 50, scale: 1 };
 
 function slug_from_href(href: string) {
   if (!href.startsWith('/') || href.startsWith('//')) return '';
@@ -31,12 +33,18 @@ function slug_from_href(href: string) {
 
 function initial_kind(promo: promo_banner | null): target_kind {
   if (promo?.link_url && promo.link_url !== '/') return 'link';
-  return 'section';
+  if (promo?.category || promo?.menu_id) return 'section';
+  return 'none';
+}
+
+function clamp(v: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, v));
 }
 
 export default function PromoEditSheet({ promo, categories, on_close, on_save, on_delete }: props) {
   const [draft, set_draft] = useState<promo_banner | null>(promo);
   const [kind, set_kind] = useState<target_kind>(initial_kind(promo));
+  const [tab, set_tab] = useState<preview_tab>('crop');
   const [draft_page, set_draft_page] = useState<site_page | null>(null);
 
   const hydrated = useHydrated();
@@ -45,17 +53,24 @@ export default function PromoEditSheet({ promo, categories, on_close, on_save, o
     set_promo_for(promo);
     set_draft(promo);
     set_kind(initial_kind(promo));
+    set_tab('crop');
     const slug = promo?.link_url ? slug_from_href(promo.link_url) : '';
     set_draft_page(slug ? get_page_by_slug(slug) ?? null : null);
   }
 
-  const link_check = useMemo(
-    () => classify_promo_link(draft?.link_url),
-    [draft?.link_url]
-  );
+  const link_check = useMemo(() => classify_promo_link(draft?.link_url), [draft?.link_url]);
   const link_invalid = kind === 'link' && !link_check.ok;
 
   if (!draft) return null;
+
+  const crop = draft.image_crop ?? DEFAULT_CROP;
+  const has_overlay = draft.title_in_image !== true;
+
+  function set_crop(next: promo_image_crop) {
+    if (!draft) return;
+    const is_default = next.x === 50 && next.y === 50 && next.scale === 1;
+    set_draft({ ...draft, image_crop: is_default ? undefined : next });
+  }
 
   return createElement(
     admin_sheet,
@@ -71,12 +86,17 @@ export default function PromoEditSheet({ promo, categories, on_close, on_save, o
             title: draft.title.trim(),
             subtitle: draft.subtitle?.trim() || undefined,
             badge: draft.badge?.trim() || undefined,
-            cta_label: draft.cta_label?.trim() || undefined,
+            cta_label: kind === 'none' ? undefined : draft.cta_label?.trim() || undefined,
             title_in_image: draft.title_in_image === true,
             title_layout: draft.title_in_image ? undefined : draft.title_layout,
             image_vignette:
               draft.image_vignette && draft.image_vignette.strength > 0
                 ? draft.image_vignette
+                : undefined,
+            image_crop:
+              draft.image_crop &&
+              (draft.image_crop.x !== 50 || draft.image_crop.y !== 50 || draft.image_crop.scale !== 1)
+                ? draft.image_crop
                 : undefined,
           };
 
@@ -89,12 +109,19 @@ export default function PromoEditSheet({ promo, categories, on_close, on_save, o
               category: null,
               menu_id: null,
             };
-          } else {
+          } else if (kind === 'section') {
             payload = {
               ...base,
               category: draft.category?.trim() || null,
               menu_id: draft.menu_id?.trim() || null,
               link_url: undefined,
+            };
+          } else {
+            payload = {
+              ...base,
+              link_url: undefined,
+              category: null,
+              menu_id: null,
             };
           }
 
@@ -110,115 +137,154 @@ export default function PromoEditSheet({ promo, categories, on_close, on_save, o
           on_save(payload, page_to_save);
           on_close();
         }}
-        className="space-y-3"
+        className="space-y-4"
       >
-        {draft.image_url ? (
-          createElement(PromoTitleLayoutEditor, {
-            title: draft.title,
-            image_url: draft.image_url,
-            title_in_image: draft.title_in_image === true,
-            layout: draft.title_layout || default_promo_title_layout(),
-            on_change: (title_layout) => set_draft({ ...draft, title_layout }),
-            vignette: draft.image_vignette ?? null,
-            on_vignette_change: (image_vignette) =>
-              set_draft({ ...draft, image_vignette: image_vignette ?? undefined }),
-          })
-        ) : (
-          <div className="mx-auto w-28 aspect-[2/3] rounded-xl bg-surface flex items-center justify-center text-sm text-neutral-400">
-            фото
+        {/* 1. Фото и кроп */}
+        <section className="rounded-2xl border border-surface bg-surface/30 p-3 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-neutral-800">1. фото и кроп</p>
+              <p className="text-[11px] text-neutral-500">{PROMO_SIZE_HINT}</p>
+            </div>
+            {draft.image_url && has_overlay ? (
+              <div className="flex rounded-pill bg-white p-0.5 text-xs border border-surface">
+                <button
+                  type="button"
+                  onClick={() => set_tab('crop')}
+                  className={`rounded-pill px-2.5 py-1 ${
+                    tab === 'crop' ? 'bg-neutral-900 text-white' : 'text-neutral-600'
+                  }`}
+                >
+                  кроп
+                </button>
+                <button
+                  type="button"
+                  onClick={() => set_tab('text')}
+                  className={`rounded-pill px-2.5 py-1 ${
+                    tab === 'text' ? 'bg-neutral-900 text-white' : 'text-neutral-600'
+                  }`}
+                >
+                  текст на фото
+                </button>
+              </div>
+            ) : null}
           </div>
-        )}
-        {createElement(ImageUploadButton, {
-          on_pick: (url) => set_draft({ ...draft, image_url: url }),
-          label: draft.image_url ? 'заменить фото' : 'выбрать фото',
-          className: 'w-full',
-        })}
-        <p className="text-xs text-neutral-500">
-          размер картинки: <span className="font-medium text-neutral-700">{PROMO_SIZE_HINT}</span>.
-          важные элементы — не ближе ~120px к верхнему и нижнему краю (там прогресс и кнопка в сторис).
-        </p>
-        <textarea
-          value={draft.title}
-          onChange={(e) => set_draft({ ...draft, title: e.target.value })}
-          placeholder={'заголовок\nможно с новой строки'}
-          rows={2}
-          className="w-full rounded-xl border border-surface px-3 py-2 text-sm resize-y"
-          required
-        />
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={!draft.title_in_image}
-            onChange={(e) => {
-              const overlay = e.target.checked;
-              set_draft({
-                ...draft,
-                title_in_image: !overlay,
-                title_layout:
-                  overlay && !draft.title_layout
-                    ? default_promo_title_layout()
-                    : draft.title_layout,
-              });
-            }}
-          />
-          <span>
-            белый текст на фото
-            <span className="mt-0.5 block text-xs text-neutral-400">
-              цвет, тень, обводка, размер и позиция на кадре
-            </span>
-          </span>
-        </label>
-        <input
-          value={draft.subtitle || ''}
-          onChange={(e) => set_draft({ ...draft, subtitle: e.target.value })}
-          placeholder="подзаголовок"
-          className="w-full rounded-xl border border-surface px-3 py-2 text-sm"
-        />
-        <input
-          value={draft.badge || ''}
-          onChange={(e) => set_draft({ ...draft, badge: e.target.value })}
-          placeholder="бейдж (до 01.09…)"
-          className="w-full rounded-xl border border-surface px-3 py-2 text-sm"
-        />
 
-        <div className="rounded-xl border border-surface p-3 space-y-3">
-          <p className="text-xs font-medium text-neutral-500">кнопка перехода</p>
+          {!draft.image_url ? (
+            <div className="mx-auto w-36 aspect-[4/5] rounded-2xl border border-dashed border-neutral-300 bg-white flex items-center justify-center text-xs text-neutral-400">
+              4:5 · фото
+            </div>
+          ) : tab === 'text' && has_overlay ? (
+            createElement(PromoTitleLayoutEditor, {
+              title: draft.title,
+              image_url: draft.image_url,
+              title_in_image: false,
+              layout: draft.title_layout || default_promo_title_layout(),
+              on_change: (title_layout) => set_draft({ ...draft, title_layout }),
+              vignette: draft.image_vignette ?? null,
+              on_vignette_change: (image_vignette) =>
+                set_draft({ ...draft, image_vignette: image_vignette ?? undefined }),
+            })
+          ) : (
+            <CropBox image_url={draft.image_url} crop={crop} on_change={set_crop} />
+          )}
 
-          <input
-            value={draft.cta_label || ''}
-            onChange={(e) => set_draft({ ...draft, cta_label: e.target.value })}
-            placeholder="подпись кнопки (по умолчанию «перейти»)"
-            className="w-full rounded-xl border border-surface px-3 py-2 text-sm"
-          />
+          {createElement(ImageUploadButton, {
+            on_pick: (url) => set_draft({ ...draft, image_url: url, image_crop: undefined }),
+            label: draft.image_url ? 'заменить фото' : 'выбрать фото',
+            className: 'w-full',
+          })}
+        </section>
 
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                set_kind('section');
-                set_draft_page(null);
-              }}
-              className={`flex-1 rounded-pill py-2 text-sm ${
-                kind === 'section'
-                  ? 'bg-accent text-accent-foreground'
-                  : 'border border-surface text-neutral-600'
-              }`}
-            >
-              раздел
-            </button>
-            <button
-              type="button"
-              onClick={() => set_kind('link')}
-              className={`flex-1 rounded-pill py-2 text-sm ${
-                kind === 'link'
-                  ? 'bg-accent text-accent-foreground'
-                  : 'border border-surface text-neutral-600'
-              }`}
-            >
-              ссылка
-            </button>
+        {/* 2. Текст */}
+        <section className="rounded-2xl border border-surface p-3 space-y-2.5">
+          <p className="text-xs font-semibold text-neutral-800">2. текст</p>
+          <label className="block space-y-1">
+            <span className="text-[11px] text-neutral-500">заголовок под плашкой *</span>
+            <input
+              value={draft.title}
+              onChange={(e) => set_draft({ ...draft, title: e.target.value })}
+              placeholder="например: скидка студентам −30%"
+              className="w-full rounded-xl border border-surface px-3 py-2 text-sm"
+              required
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-[11px] text-neutral-500">описание (внизу при открытии)</span>
+            <textarea
+              value={draft.subtitle || ''}
+              onChange={(e) => set_draft({ ...draft, subtitle: e.target.value })}
+              placeholder="коротко про условия или новинку"
+              rows={2}
+              className="w-full rounded-xl border border-surface px-3 py-2 text-sm resize-y"
+            />
+          </label>
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <label className="flex items-center gap-2 text-xs text-neutral-700">
+              <input
+                type="checkbox"
+                checked={has_overlay}
+                onChange={(e) => {
+                  const overlay = e.target.checked;
+                  set_draft({
+                    ...draft,
+                    title_in_image: !overlay,
+                    title_layout:
+                      overlay && !draft.title_layout
+                        ? default_promo_title_layout()
+                        : draft.title_layout,
+                  });
+                  if (!overlay) set_tab('crop');
+                }}
+              />
+              накладывать заголовок поверх фото
+            </label>
+            <input
+              value={draft.badge || ''}
+              onChange={(e) => set_draft({ ...draft, badge: e.target.value })}
+              placeholder="бейдж"
+              className="w-28 rounded-xl border border-surface px-2.5 py-1.5 text-xs"
+            />
           </div>
+        </section>
+
+        {/* 3. Кнопка перехода */}
+        <section className="rounded-2xl border border-surface p-3 space-y-2.5">
+          <p className="text-xs font-semibold text-neutral-800">3. кнопка перехода</p>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(
+              [
+                ['none', 'нет'],
+                ['section', 'раздел'],
+                ['link', 'ссылка'],
+              ] as [target_kind, string][]
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  set_kind(id);
+                  if (id !== 'link') set_draft_page(null);
+                }}
+                className={`rounded-pill py-1.5 text-xs font-medium ${
+                  kind === id
+                    ? 'bg-neutral-900 text-white'
+                    : 'border border-surface text-neutral-600'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {kind !== 'none' ? (
+            <input
+              value={draft.cta_label || ''}
+              onChange={(e) => set_draft({ ...draft, cta_label: e.target.value })}
+              placeholder="подпись кнопки (по умолчанию «перейти»)"
+              className="w-full rounded-xl border border-surface px-3 py-2 text-sm"
+            />
+          ) : null}
 
           {kind === 'section' ? (
             <select
@@ -226,14 +292,16 @@ export default function PromoEditSheet({ promo, categories, on_close, on_save, o
               onChange={(e) => set_draft({ ...draft, category: e.target.value || null })}
               className="w-full rounded-xl border border-surface px-3 py-2 text-sm capitalize"
             >
-              <option value="">без перехода</option>
+              <option value="">выбери раздел меню</option>
               {categories.map((c) => (
                 <option key={c} value={c} className="capitalize">
                   {c}
                 </option>
               ))}
             </select>
-          ) : (
+          ) : null}
+
+          {kind === 'link' ? (
             <div className="space-y-1">
               <input
                 value={draft.link_url || ''}
@@ -243,7 +311,7 @@ export default function PromoEditSheet({ promo, categories, on_close, on_save, o
                   const slug = slug_from_href(link_url);
                   set_draft_page(slug ? get_page_by_slug(slug) ?? null : null);
                 }}
-                placeholder="/akciya-studentam"
+                placeholder="/akciya-studentam или https://vk.com/..."
                 className={`w-full rounded-xl border px-3 py-2 text-sm ${
                   link_invalid ? 'border-accent' : 'border-surface'
                 }`}
@@ -251,50 +319,50 @@ export default function PromoEditSheet({ promo, categories, on_close, on_save, o
               {link_invalid ? (
                 <p className="text-xs text-accent">{link_check.ok ? '' : link_check.reason}</p>
               ) : (
-                <p className="text-xs text-neutral-400">
-                  внутренние ссылки (/akciya-studentam) или: {allowed_platform_labels.join(', ')}
+                <p className="text-[11px] text-neutral-400">
+                  внутренние (/akciya-...) или: {allowed_platform_labels.slice(0, 6).join(', ')}…
                 </p>
               )}
             </div>
-          )}
-        </div>
+          ) : null}
+        </section>
 
-        {kind === 'link' && draft_page && (
-          <div className="rounded-xl border border-surface bg-surface/40 p-3 space-y-2">
-            <p className="text-xs font-medium text-neutral-500">
-              реклама и наполнение страницы акции
-            </p>
-            <input
-              value={draft_page.title}
-              onChange={(e) => set_draft_page({ ...draft_page, title: e.target.value })}
-              placeholder="заголовок страницы"
-              className="w-full rounded-xl border border-surface px-3 py-2 text-sm bg-white"
-            />
-            <textarea
-              value={draft_page.body}
-              onChange={(e) => set_draft_page({ ...draft_page, body: e.target.value })}
-              rows={16}
-              placeholder={`лид-текст акции…
+        {/* 4. Дополнительно: страница и правила кассы */}
+        {kind === 'link' && draft_page ? (
+          <details className="rounded-2xl border border-surface bg-surface/30 p-3">
+            <summary className="cursor-pointer text-xs font-semibold text-neutral-700">
+              текст страницы акции ({draft_page.slug})
+            </summary>
+            <div className="mt-3 space-y-2">
+              <input
+                value={draft_page.title}
+                onChange={(e) => set_draft_page({ ...draft_page, title: e.target.value })}
+                placeholder="заголовок страницы"
+                className="w-full rounded-xl border border-surface px-3 py-2 text-sm bg-white"
+              />
+              <textarea
+                value={draft_page.body}
+                onChange={(e) => set_draft_page({ ...draft_page, body: e.target.value })}
+                rows={10}
+                className="w-full rounded-xl border border-surface px-3 py-2 text-xs bg-white resize-y font-mono leading-relaxed"
+              />
+            </div>
+          </details>
+        ) : null}
 
-## условия
-текст раздела
-
-1. пункт
-описание пункта`}
-              className="w-full rounded-xl border border-surface px-3 py-2 text-sm bg-white resize-y font-mono leading-relaxed"
-            />
-            <p className="text-[11px] text-neutral-400">
-              разделы через ## , пункты через 1. заголовок + текст с новой строки
-            </p>
+        <details className="rounded-2xl border border-surface p-3">
+          <summary className="cursor-pointer text-xs font-semibold text-neutral-700">
+            правила для кассы (скидка, условия)
+          </summary>
+          <div className="mt-3">
+            {createElement(PromoPosRules, {
+              value: draft.pos,
+              on_change: (pos) => set_draft({ ...draft, pos }),
+              categories,
+              items: get_menu_store().items.filter((item) => item.archived !== true),
+            })}
           </div>
-        )}
-
-        {createElement(PromoPosRules, {
-          value: draft.pos,
-          on_change: (pos) => set_draft({ ...draft, pos }),
-          categories,
-          items: get_menu_store().items.filter((item) => item.archived !== true),
-        })}
+        </details>
 
         <label className="flex items-center gap-2 text-sm">
           <input
@@ -304,8 +372,9 @@ export default function PromoEditSheet({ promo, categories, on_close, on_save, o
           />
           показывать на сайте
         </label>
-        <div className="flex gap-2 pt-2">
-          {draft.id && on_delete && (
+
+        <div className="flex gap-2 pt-1">
+          {draft.id && on_delete ? (
             <button
               type="button"
               onClick={() => {
@@ -318,7 +387,7 @@ export default function PromoEditSheet({ promo, categories, on_close, on_save, o
             >
               удалить
             </button>
-          )}
+          ) : null}
           <button
             type="button"
             onClick={on_close}
@@ -336,5 +405,92 @@ export default function PromoEditSheet({ promo, categories, on_close, on_save, o
         </div>
       </form>
     )
+  );
+}
+
+function CropBox({
+  image_url,
+  crop,
+  on_change,
+}: {
+  image_url: string;
+  crop: promo_image_crop;
+  on_change: (next: promo_image_crop) => void;
+}) {
+  const frame_ref = useRef<HTMLDivElement>(null);
+
+  function start_drag(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const rect = frame_ref.current?.getBoundingClientRect();
+    if (!rect) return;
+    const start_x = e.clientX;
+    const start_y = e.clientY;
+    const origin = { ...crop };
+
+    const move = (ev: PointerEvent) => {
+      const dx = ((ev.clientX - start_x) / rect.width) * 100;
+      const dy = ((ev.clientY - start_y) / rect.height) * 100;
+      on_change({
+        ...origin,
+        x: Math.round(clamp(origin.x - dx, 0, 100)),
+        y: Math.round(clamp(origin.y - dy, 0, 100)),
+      });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  return (
+    <div className="space-y-2.5">
+      <div
+        ref={frame_ref}
+        onPointerDown={start_drag}
+        className="relative mx-auto w-44 aspect-[4/5] overflow-hidden rounded-2xl bg-neutral-950 cursor-grab active:cursor-grabbing touch-none select-none shadow-sm"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={image_url}
+          alt=""
+          draggable={false}
+          className="size-full object-cover"
+          style={{
+            objectPosition: `${crop.x}% ${crop.y}%`,
+            transform: crop.scale !== 1 ? `scale(${crop.scale})` : undefined,
+            transformOrigin: `${crop.x}% ${crop.y}%`,
+          }}
+        />
+        <span className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 rounded-full bg-black/55 px-2 py-0.5 text-[10px] text-white/90">
+          тащи фото
+        </span>
+      </div>
+
+      <div className="flex items-center gap-2 text-xs">
+        <span className="w-10 text-neutral-500">зум</span>
+        <input
+          type="range"
+          min={1}
+          max={2.4}
+          step={0.05}
+          value={crop.scale}
+          onChange={(e) => on_change({ ...crop, scale: Number(e.target.value) })}
+          className="flex-1"
+        />
+        <span className="w-10 text-right text-neutral-600">{Math.round(crop.scale * 100)}%</span>
+        {crop.x !== 50 || crop.y !== 50 || crop.scale !== 1 ? (
+          <button
+            type="button"
+            onClick={() => on_change(DEFAULT_CROP)}
+            className="text-[11px] text-neutral-500 underline"
+          >
+            сброс
+          </button>
+        ) : null}
+      </div>
+    </div>
   );
 }
