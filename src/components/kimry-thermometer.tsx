@@ -75,7 +75,7 @@ function ThermometerDial({
     <span
       className={
         hero
-          ? 'relative block w-[260px] sm:w-[320px] aspect-square drop-shadow-[0_20px_48px_rgba(8,24,52,0.55)]'
+          ? 'relative block w-[310px] sm:w-[390px] aspect-square drop-shadow-[0_20px_48px_rgba(8,24,52,0.55)]'
           : 'relative block w-[120px] min-[1024px]:w-[168px] aspect-square drop-shadow-[0_8px_18px_rgba(20,45,80,0.28)] transition-transform duration-200 group-hover:scale-[1.04]'
       }
     >
@@ -91,7 +91,7 @@ function ThermometerDial({
       <span
         className={
           hero
-            ? 'absolute z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-[0.55em] py-[0.2em] text-[26px] sm:text-[32px] font-black leading-none tabular-nums'
+            ? 'absolute z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-[0.42em] py-[0.14em] text-[17px] sm:text-[21px] font-black leading-none tabular-nums'
             : 'absolute z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-[0.45em] py-[0.15em] text-[12px] min-[1024px]:text-[16px] font-black leading-none tabular-nums'
         }
         style={{
