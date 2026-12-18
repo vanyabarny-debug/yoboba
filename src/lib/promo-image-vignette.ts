@@ -4,12 +4,22 @@ export type promo_image_vignette = {
   edge: 'top' | 'bottom';
   /** 0 = выкл, 1–100 сила затемнения */
   strength: number;
+  /** цвет виньетки в hex (#rrggbb), по умолчанию фирменный коралл */
+  color?: string;
 };
 
 /** фирменный коралл для верхней виньетки */
 export const PROMO_VIGNETTE_CORAL = '#ff6b6b';
 export const PROMO_VIGNETTE_CORAL_DARK = '#e85555';
 export const PROMO_STANDARD_VIGNETTE_STRENGTH = 30;
+export const PROMO_VIGNETTE_COLORS = [
+  '#ff6b6b',
+  '#20181b',
+  '#f9bac2',
+  '#2f6fe4',
+  '#22a06b',
+  '#ffffff',
+];
 
 /** фоны промо: коралл и розовый */
 export const PROMO_BG_CORAL = '#ff6b6b';
@@ -39,13 +49,18 @@ export function resolve_promo_image_vignette(
   vignette?: promo_image_vignette | null
 ): promo_image_vignette | null {
   if (!vignette || vignette.strength <= 0) return null;
+  const color =
+    typeof vignette.color === 'string' && /^#[0-9a-f]{6}$/i.test(vignette.color)
+      ? vignette.color
+      : undefined;
   return {
     edge: vignette.edge === 'top' ? 'top' : 'bottom',
     strength: clamp(vignette.strength, 1, 100),
+    color,
   };
 }
 
-function coral_rgba(hex: string, alpha: number) {
+function hex_rgba(hex: string, alpha: number) {
   const h = hex.replace('#', '');
   const r = parseInt(h.slice(0, 2), 16);
   const g = parseInt(h.slice(2, 4), 16);
@@ -57,13 +72,15 @@ export function promo_image_vignette_style(vignette: promo_image_vignette): CSSP
   const strength = clamp(vignette.strength, 1, 100);
   const alpha = (strength / 100) * 0.62;
   const height_pct = 16 + (strength / 100) * 44;
-  const coral = coral_rgba(PROMO_VIGNETTE_CORAL, alpha);
-  const coral_soft = coral_rgba(PROMO_VIGNETTE_CORAL, alpha * 0.38);
-  const coral_deep = coral_rgba(PROMO_VIGNETTE_CORAL_DARK, alpha * 0.85);
+  const base = vignette.color || PROMO_VIGNETTE_CORAL;
+  const deep_hex = vignette.color ? base : PROMO_VIGNETTE_CORAL_DARK;
+  const main = hex_rgba(base, alpha);
+  const soft = hex_rgba(base, alpha * 0.38);
+  const deep = hex_rgba(deep_hex, alpha * 0.85);
   const gradient =
     vignette.edge === 'top'
-      ? `linear-gradient(to bottom, ${coral_deep} 0%, ${coral} 42%, ${coral_soft} 68%, transparent 100%)`
-      : `linear-gradient(to top, ${coral_deep} 0%, ${coral} 42%, ${coral_soft} 68%, transparent 100%)`;
+      ? `linear-gradient(to bottom, ${deep} 0%, ${main} 42%, ${soft} 68%, transparent 100%)`
+      : `linear-gradient(to top, ${deep} 0%, ${main} 42%, ${soft} 68%, transparent 100%)`;
 
   return {
     position: 'absolute',

@@ -23,6 +23,7 @@ import pickup_code_fab from '@/components/pickup-code-fab';
 import PickupCodeSheet from '@/components/pickup-code-sheet';
 import TopBar from '@/components/top-bar';
 import PromoBanners from '@/components/promo-banners';
+import KimryThermometer from '@/components/kimry-thermometer';
 import PromoStoryViewer from '@/components/promo-story-viewer';
 import NewsTicker from '@/components/news-ticker';
 import NewsTickerEditSheet from '@/components/admin/news-ticker-edit-sheet';
@@ -1680,6 +1681,8 @@ export default function HomeClient({
           promos,
           on_promo_click: handle_promo_click,
         })}
+
+      {active_category === null && createElement(KimryThermometer)}
 
       {!is_admin_edit && holiday_offer_live() ? (
         <div className="page-shell pb-3 min-[1024px]:hidden">

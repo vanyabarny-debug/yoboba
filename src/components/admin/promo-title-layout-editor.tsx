@@ -15,6 +15,8 @@ import promo_image_with_title from '@/components/promo-image-with-title';
 import type { promo_banner } from '@/lib/types';
 import {
   default_promo_image_vignette,
+  PROMO_VIGNETTE_COLORS,
+  PROMO_VIGNETTE_CORAL,
   type promo_image_vignette,
 } from '@/lib/promo-image-vignette';
 
@@ -138,7 +140,7 @@ export default function PromoTitleLayoutEditor({
       </div>
 
       <div className="space-y-2 rounded-lg border border-surface bg-white p-3">
-        <p className="text-[11px] font-medium text-neutral-500">виньетка сверху (коралловая)</p>
+        <p className="text-[11px] font-medium text-neutral-500">виньетка</p>
         <div className="flex gap-1.5">
           {([
             { id: 'off', label: 'выкл', edge: null },
@@ -185,6 +187,31 @@ export default function PromoTitleLayoutEditor({
               }
               className="w-full accent-accent"
             />
+            <div className="flex items-center gap-1.5 pt-1">
+              <span className="text-[11px] text-neutral-500 mr-1">цвет</span>
+              {PROMO_VIGNETTE_COLORS.map((hex) => {
+                const active = (resolved_vignette.color || PROMO_VIGNETTE_CORAL).toLowerCase() === hex.toLowerCase();
+                return (
+                  <button
+                    key={hex}
+                    type="button"
+                    aria-label={`цвет виньетки ${hex}`}
+                    onClick={() => set_vignette({ color: hex })}
+                    className={`h-6 w-6 rounded-full border ${
+                      active ? 'ring-2 ring-accent ring-offset-1 border-black/30' : 'border-black/15'
+                    }`}
+                    style={{ background: hex }}
+                  />
+                );
+              })}
+              <input
+                type="color"
+                aria-label="свой цвет виньетки"
+                value={resolved_vignette.color || PROMO_VIGNETTE_CORAL}
+                onChange={(e) => set_vignette({ color: e.target.value })}
+                className="h-6 w-7 cursor-pointer rounded border border-black/15 bg-white p-0.5"
+              />
+            </div>
           </div>
         ) : null}
       </div>
