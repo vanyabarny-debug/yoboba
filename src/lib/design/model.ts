@@ -2,9 +2,18 @@
 
 export type design_mode = 'rgb' | 'cmyk';
 export type design_kind = 'text' | 'logo' | 'image';
+export type logo_variant = 'default' | 'holiday' | 'holiday_gif';
 export type design_align = 'left' | 'center' | 'right';
 export type text_mode = 'line' | 'box';
 export type bg_kind = 'solid' | 'linear' | 'radial';
+
+export const HOLIDAY_LOGO_PNG = '/images/logo/yomoyo-holiday.png';
+export const HOLIDAY_LOGO_GIF = '/images/logo/yomoyo-holiday.gif';
+export const HOLIDAY_LOGO_RATIO = 960 / 360;
+
+export function is_holiday_logo(layer: Pick<design_layer, 'kind' | 'logo_variant'>) {
+  return layer.kind === 'logo' && (layer.logo_variant === 'holiday' || layer.logo_variant === 'holiday_gif');
+}
 
 export type design_layer = {
   id: string;
@@ -32,6 +41,8 @@ export type design_layer = {
   text_mode: text_mode;
   /** при экспорте на сайт впечатывать этот текст в картинку (по умолчанию текст скрывается) */
   site_text?: boolean;
+  /** вид логотипа в дизайнере */
+  logo_variant?: logo_variant;
   blob: string;
 };
 

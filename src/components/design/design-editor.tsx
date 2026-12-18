@@ -3,11 +3,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   FONTS,
+  HOLIDAY_LOGO_GIF,
+  HOLIDAY_LOGO_PNG,
+  HOLIDAY_LOGO_RATIO,
   LOGO_TEXT,
   SWATCHES,
   css_background,
   css_vignette,
   font_stack,
+  is_holiday_logo,
   layer_label,
   make_layer,
   nearest_weight,
@@ -16,6 +20,7 @@ import {
   type design_bg,
   type design_doc,
   type design_layer,
+  type logo_variant,
 } from '@/lib/design/model';
 import { draw_text, ensure_font, fit_text, render_thumb } from '@/lib/design/render';
 import { blob_url, get_doc, put_blob, put_doc, put_thumb } from '@/lib/design/store';
@@ -180,7 +185,7 @@ export default function DesignEditor({ id, on_back }: { id: string; on_back: () 
       layers: current.layers.map((layer) => {
         if (layer.id !== layer_id) return layer;
         const next = { ...layer, ...(typeof partial === 'function' ? partial(layer) : partial) };
-        return next.kind === 'image' ? next : { ...next, ...fit_text(next) };
+        return next.kind === 'image' || is_holiday_logo(next) ? next : { ...next, ...fit_text(next) };
       }),
     });
   }
@@ -194,7 +199,7 @@ export default function DesignEditor({ id, on_back }: { id: string; on_back: () 
   function add_layer(layer: design_layer, center: { x: number; y: number }) {
     const current = doc_ref.current;
     if (!current) return;
-    const sized = layer.kind === 'image' ? layer : { ...layer, ...fit_text(layer) };
+    const sized = layer.kind === 'image' || is_holiday_logo(layer) ? layer : { ...layer, ...fit_text(layer) };
     const placed = { ...sized, x: Math.round(center.x - sized.w / 2), y: Math.round(center.y - sized.h / 2) };
     remember();
     commit({ ...current, layers: [...current.layers, placed] });
@@ -904,7 +909,19 @@ function LayerView({
         on_double();
       }}
     >
-      {layer.kind === 'image' ? <BlobImage id={layer.blob} /> : <TextCanvas layer={layer} zoom={zoom} font_tick={font_tick} />}
+      {layer.kind === 'image' ? (
+        <BlobImage id={layer.blob} />
+      ) : is_holiday_logo(layer) ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={layer.logo_variant === 'holiday_gif' ? HOLIDAY_LOGO_GIF : HOLIDAY_LOGO_PNG}
+          alt=""
+          draggable={false}
+          className="pointer-events-none h-full w-full select-none object-contain"
+        />
+      ) : (
+        <TextCanvas layer={layer} zoom={zoom} font_tick={font_tick} />
+      )}
     </div>
   );
 }
@@ -1406,7 +1423,29 @@ function ContextMenu({
           </>
         ) : null}
 
-        {text_like ? (
+        {layer?.kind === 'logo' ? (
+          <Section title="вид лого">
+            <Segmented<logo_variant>
+              value={layer.logo_variant ?? 'default'}
+              options={[
+                ['default', 'обычный'],
+                ['holiday', 'новогодний'],
+                ['holiday_gif', 'новогодний GIF'],
+              ]}
+              onChange={(logo_variant) => {
+                if (logo_variant === 'default') {
+                  edit({ logo_variant });
+                } else {
+                  const w = Math.max(layer.w, 240);
+                  const h = Math.round(w / HOLIDAY_LOGO_RATIO);
+                  edit({ logo_variant, w, h });
+                }
+              }}
+            />
+          </Section>
+        ) : null}
+
+        {text_like && !is_holiday_logo(layer) ? (
           <>
             <NumberRow label="размер" value={layer.size} min={4} max={2000} suffix="px" onChange={(size) => edit({ size })} />
             <ColorRow label="цвет" value={layer.color} onChange={(color) => edit({ color })} />

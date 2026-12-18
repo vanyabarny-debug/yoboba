@@ -2,15 +2,21 @@
 
 import { useEffect, useState } from 'react';
 import {
+  HOLIDAY_LOGO_GIF,
+  HOLIDAY_LOGO_PNG,
+  HOLIDAY_LOGO_RATIO,
+  LOGO_TEXT,
   PRESET_GROUPS,
   PRINT_DPI,
   copy_doc,
+  make_layer,
   mm_to_px,
   new_doc,
   size_label,
   type design_doc,
   type design_mode,
   type design_preset,
+  type logo_variant,
 } from '@/lib/design/model';
 import { delete_doc, keep_storage, list_docs, put_doc, sweep_blobs, thumb_url } from '@/lib/design/store';
 
@@ -130,6 +136,38 @@ export default function DesignHome({ on_open }: { on_open: (id: string) => void 
     }
   }
 
+  async function create_holiday_logo_template(variant: logo_variant) {
+    const is_gif = variant === 'holiday_gif';
+    const doc = new_doc({
+      name: is_gif ? 'новогодний логотип GIF' : 'новогодний логотип',
+      w: 1080,
+      h: 1080,
+      mode: 'rgb',
+      print: null,
+    });
+    const logo_w = 820;
+    const logo_h = Math.round(logo_w / HOLIDAY_LOGO_RATIO);
+    doc.layers = [
+      make_layer({
+        kind: 'logo',
+        name: is_gif ? 'новогодний лого GIF' : 'новогодний лого',
+        text: LOGO_TEXT,
+        logo_variant: variant,
+        w: logo_w,
+        h: logo_h,
+        x: Math.round((doc.w - logo_w) / 2),
+        y: Math.round((doc.h - logo_h) / 2),
+      }),
+    ];
+    try {
+      await keep_storage();
+      await put_doc(doc);
+      on_open(doc.id);
+    } catch {
+      set_error('не получилось сохранить макет в браузере');
+    }
+  }
+
   async function duplicate(doc: design_doc) {
     await put_doc(copy_doc(doc));
     set_docs(await list_docs());
@@ -147,6 +185,52 @@ export default function DesignHome({ on_open }: { on_open: (id: string) => void 
         <section className="grid gap-4 md:grid-cols-[1fr_320px]">
           <div className="flex flex-col gap-4 bg-white p-4">
             <h2 className="font-heading-soft text-lg">новый документ</h2>
+            <div className="flex flex-col gap-2">
+              <p className="text-[11px] uppercase tracking-wide text-neutral-500">шаблоны</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => void create_holiday_logo_template('holiday')}
+                  className="flex items-center gap-3 border border-neutral-200 p-2.5 text-left transition-colors hover:border-[#20181b]"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={HOLIDAY_LOGO_PNG}
+                    alt=""
+                    className="h-11 w-24 shrink-0 rounded bg-neutral-50 object-contain p-1"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold">новогодний логотип</span>
+                    <span className="block text-[11px] text-neutral-500">1080 × 1080 · PNG</span>
+                  </span>
+                </button>
+                <div className="flex items-center gap-2 border border-neutral-200 p-2.5 transition-colors hover:border-[#20181b]">
+                  <button
+                    type="button"
+                    onClick={() => void create_holiday_logo_template('holiday_gif')}
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={HOLIDAY_LOGO_GIF}
+                      alt=""
+                      className="h-11 w-24 shrink-0 rounded bg-neutral-50 object-contain p-1"
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold">новогодний лого GIF</span>
+                      <span className="block text-[11px] text-neutral-500">анимация гирлянды</span>
+                    </span>
+                  </button>
+                  <a
+                    href={HOLIDAY_LOGO_GIF}
+                    download="yomoyo-holiday-logo.gif"
+                    className="shrink-0 rounded bg-neutral-100 px-2.5 py-1.5 text-[11px] font-semibold text-neutral-700 hover:bg-neutral-200"
+                  >
+                    GIF ↓
+                  </a>
+                </div>
+              </div>
+            </div>
             {PRESET_GROUPS.map((group) => (
               <div key={group.id} className="flex flex-col gap-2">
                 <p className="text-[11px] uppercase tracking-wide text-neutral-500">{group.label}</p>

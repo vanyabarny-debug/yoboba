@@ -1,4 +1,12 @@
-import { font_stack, rgba, type design_bg, type design_doc, type design_layer } from '@/lib/design/model';
+import {
+  HOLIDAY_LOGO_PNG,
+  font_stack,
+  is_holiday_logo,
+  rgba,
+  type design_bg,
+  type design_doc,
+  type design_layer,
+} from '@/lib/design/model';
 import { get_blob } from '@/lib/design/store';
 
 export type text_layout = {
@@ -165,6 +173,17 @@ async function load_bitmap(id: string) {
   }
 }
 
+async function load_url_bitmap(url: string): Promise<ImageBitmap | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return await createImageBitmap(blob);
+  } catch {
+    return null;
+  }
+}
+
 export async function render_doc(
   doc: design_doc,
   opts: { scale: number; transparent: boolean; for_site?: boolean },
@@ -190,6 +209,12 @@ export async function render_doc(
     ctx.translate(-layer.w / 2, -layer.h / 2);
     if (layer.kind === 'image') {
       const bmp = layer.blob ? await load_bitmap(layer.blob) : null;
+      if (bmp) {
+        ctx.drawImage(bmp, 0, 0, layer.w, layer.h);
+        bmp.close();
+      }
+    } else if (is_holiday_logo(layer)) {
+      const bmp = await load_url_bitmap(HOLIDAY_LOGO_PNG);
       if (bmp) {
         ctx.drawImage(bmp, 0, 0, layer.w, layer.h);
         bmp.close();
