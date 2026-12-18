@@ -68,14 +68,23 @@ export type design_preset = {
 
 export const PRINT_DPI = 300;
 
+export const NEWS_FORMAT = { w: 1080, h: 1350, ratio: 4 / 5 } as const;
+
 export const PRESET_GROUPS: { id: string; label: string; items: design_preset[] }[] = [
+  {
+    id: 'site',
+    label: 'сайт',
+    items: [
+      { id: 'site-news', label: 'новость сайта', note: '4:5 · главная и сторис', w: 1080, h: 1350 },
+    ],
+  },
   {
     id: 'social',
     label: 'соцсети',
     items: [
       { id: 'square', label: 'пост квадрат', note: 'ВК · Instagram', w: 1200, h: 1200 },
       { id: 'wide', label: 'пост широкий', note: 'ВК · превью ссылки', w: 1200, h: 628 },
-      { id: 'portrait', label: 'пост 4:5', note: 'Instagram', w: 1080, h: 1350 },
+      { id: 'portrait', label: 'пост 4:5', note: 'Instagram · подходит в новости', w: 1080, h: 1350 },
       { id: 'story', label: 'сторис и клипы', note: 'ВК · Instagram', w: 1080, h: 1920 },
     ],
   },

@@ -189,11 +189,13 @@ export default function PromoStoryViewer({
           </div>
         </div>
 
-        {/* картинка — отдельно */}
-        <div className="relative min-h-0 flex-1 bg-neutral-950">
-          {createElement(promo_image_with_title, {
-            promo: current,
-          })}
+        {/* картинка — единый формат 4:5 (1080×1350) */}
+        <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black">
+          <div className="relative w-full aspect-[4/5] max-h-full overflow-hidden bg-neutral-950">
+            {createElement(promo_image_with_title, {
+              promo: current,
+            })}
+          </div>
 
           {/* тапы только по картинке */}
           <div className="absolute inset-0 z-10 flex">

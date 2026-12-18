@@ -356,9 +356,9 @@ export default function PromoBanners({
                       onClick={() =>
                         edit_mode ? on_edit_promo?.(promo) : on_promo_click(promo)
                       }
-                      className="flex w-[136px] flex-col items-center gap-2 text-center"
+                      className="flex w-[124px] flex-col items-center gap-2 text-center"
                     >
-                      <span className="block size-[128px] overflow-hidden rounded-[24px] bg-neutral-200 shadow-[0_2px_14px_rgba(0,0,0,0.06),0_0_0_3px_#f4f5f6,0_0_0_7px_#ff6b6b]">
+                      <span className="block w-[116px] aspect-[4/5] overflow-hidden rounded-[20px] bg-neutral-200 shadow-[0_2px_14px_rgba(0,0,0,0.06),0_0_0_3px_#f4f5f6,0_0_0_7px_#ff6b6b]">
                         <img
                           src={promo.image_url}
                           alt=""
@@ -382,9 +382,9 @@ export default function PromoBanners({
                 <button
                   type="button"
                   onClick={on_add_promo}
-                  className="flex w-[136px] flex-shrink-0 flex-col items-center gap-2 text-center"
+                  className="flex w-[124px] flex-shrink-0 flex-col items-center gap-2 text-center"
                 >
-                  <span className="flex size-[128px] items-center justify-center rounded-[24px] border-2 border-dashed border-surface bg-white text-2xl text-neutral-400 shadow-[0_2px_14px_rgba(0,0,0,0.06)]">
+                  <span className="flex w-[116px] aspect-[4/5] items-center justify-center rounded-[20px] border-2 border-dashed border-surface bg-white text-2xl text-neutral-400 shadow-[0_2px_14px_rgba(0,0,0,0.06)]">
                     +
                   </span>
                   <span className="w-full text-sm font-extrabold text-neutral-500">
@@ -428,7 +428,7 @@ export default function PromoBanners({
                   data-promo-index={index}
                   className={promo_drop_class(
                     index,
-                    `relative flex-shrink-0 w-[152px] sm:w-[180px] aspect-[2/3] rounded-card overflow-hidden isolate transition-[transform,opacity,box-shadow] ${
+                    `relative flex-shrink-0 w-[164px] sm:w-[188px] aspect-[4/5] rounded-card overflow-hidden isolate transition-[transform,opacity,box-shadow] ${
                       edit_mode && !promo.is_active ? 'opacity-45' : ''
                     }`
                   )}
@@ -455,7 +455,7 @@ export default function PromoBanners({
                 <button
                   type="button"
                   onClick={on_add_promo}
-                  className="flex-shrink-0 w-[152px] sm:w-[180px] aspect-[2/3] rounded-card border border-dashed border-surface bg-white text-sm text-neutral-500"
+                  className="flex-shrink-0 w-[164px] sm:w-[188px] aspect-[4/5] rounded-card border border-dashed border-surface bg-white text-sm text-neutral-500"
                 >
                   + акция
                 </button>
