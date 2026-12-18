@@ -1,7 +1,7 @@
 /** макет как документ в фотошопе: размер в пикселях, слои снизу вверх */
 
 export type design_mode = 'rgb' | 'cmyk';
-export type design_kind = 'text' | 'logo' | 'image';
+export type design_kind = 'text' | 'logo' | 'image' | 'qr';
 export type logo_variant = 'default' | 'holiday' | 'holiday_gif';
 export type design_align = 'left' | 'center' | 'right';
 export type text_mode = 'line' | 'box';
@@ -43,6 +43,8 @@ export type design_layer = {
   site_text?: boolean;
   /** вид логотипа в дизайнере */
   logo_variant?: logo_variant;
+  /** фон QR-кода (по умолчанию белый, #00000000 — прозрачный) */
+  qr_bg?: string;
   blob: string;
 };
 

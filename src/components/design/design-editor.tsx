@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   FONTS,
   HOLIDAY_LOGO_GIF,
@@ -185,7 +186,7 @@ export default function DesignEditor({ id, on_back }: { id: string; on_back: () 
       layers: current.layers.map((layer) => {
         if (layer.id !== layer_id) return layer;
         const next = { ...layer, ...(typeof partial === 'function' ? partial(layer) : partial) };
-        return next.kind === 'image' || is_holiday_logo(next) ? next : { ...next, ...fit_text(next) };
+        return next.kind === 'image' || next.kind === 'qr' || is_holiday_logo(next) ? next : { ...next, ...fit_text(next) };
       }),
     });
   }
@@ -199,7 +200,7 @@ export default function DesignEditor({ id, on_back }: { id: string; on_back: () 
   function add_layer(layer: design_layer, center: { x: number; y: number }) {
     const current = doc_ref.current;
     if (!current) return;
-    const sized = layer.kind === 'image' || is_holiday_logo(layer) ? layer : { ...layer, ...fit_text(layer) };
+    const sized = layer.kind === 'image' || layer.kind === 'qr' || is_holiday_logo(layer) ? layer : { ...layer, ...fit_text(layer) };
     const placed = { ...sized, x: Math.round(center.x - sized.w / 2), y: Math.round(center.y - sized.h / 2) };
     remember();
     commit({ ...current, layers: [...current.layers, placed] });
@@ -237,6 +238,24 @@ export default function DesignEditor({ id, on_back }: { id: string; on_back: () 
       line_height: 1,
     });
     void ensure_font(layer).then(() => add_layer(layer, at));
+  }
+
+  function add_qr(at: { x: number; y: number }) {
+    const current = doc_ref.current;
+    if (!current) return;
+    const side = Math.round(Math.min(current.w, current.h) * 0.28);
+    add_layer(
+      make_layer({
+        kind: 'qr',
+        name: 'QR',
+        text: 'https://yomoyo.su',
+        color: '#20181B',
+        qr_bg: '#FFFFFF',
+        w: side,
+        h: side,
+      }),
+      at,
+    );
   }
 
   async function image_layer(file: File) {
@@ -423,6 +442,19 @@ export default function DesignEditor({ id, on_back }: { id: string; on_back: () 
         patch_layer(layer.id, { w, h, ...place(origin, sx, sy, w, h) });
         return;
       }
+      if (corner && origin.kind === 'qr') {
+        const s = Math.max((origin.w + sx * lx) / origin.w, (origin.h + sy * ly) / origin.h, 0.05);
+        const side = Math.max(32, origin.w * s);
+        patch_layer(layer.id, { w: side, h: side, ...place(origin, sx, sy, side, side) });
+        return;
+      }
+      if (corner && is_holiday_logo(origin)) {
+        const s = Math.max((origin.w + sx * lx) / origin.w, (origin.h + sy * ly) / origin.h, 0.05);
+        const w = Math.max(24, origin.w * s);
+        const h = w / HOLIDAY_LOGO_RATIO;
+        patch_layer(layer.id, { w, h, ...place(origin, sx, sy, w, h) });
+        return;
+      }
       if (corner) {
         const s = Math.max((origin.w + sx * lx) / origin.w, (origin.h + sy * ly) / origin.h, 0.05);
         const next = { ...origin, size: Math.max(4, Math.round(origin.size * s * 10) / 10), w: origin.w * s };
@@ -430,7 +462,7 @@ export default function DesignEditor({ id, on_back }: { id: string; on_back: () 
         patch_layer(layer.id, { size: next.size, w: size.w, ...place(origin, sx, sy, size.w, size.h) });
         return;
       }
-      if (!sx || origin.kind === 'logo') return;
+      if (!sx || origin.kind === 'logo' || origin.kind === 'qr') return;
       const w = Math.max(origin.size * 0.6, origin.w + sx * lx);
       const size = fit_text({ ...origin, text_mode: 'box', w });
       patch_layer(layer.id, { text_mode: 'box', w, ...place(origin, sx, 1, w, size.h) });
@@ -795,6 +827,7 @@ export default function DesignEditor({ id, on_back }: { id: string; on_back: () 
           }}
           on_add_text={() => add_text(menu.at)}
           on_add_logo={() => add_logo(menu.at)}
+          on_add_qr={() => add_qr(menu.at)}
           on_add_image={() => pick_file((file) => void add_image(file, menu.at))}
           on_replace={() => menu_layer && pick_file((file) => void replace_image(menu_layer.id, file))}
           on_duplicate={() => menu_layer && duplicate_layer(menu_layer.id)}
@@ -911,6 +944,8 @@ function LayerView({
     >
       {layer.kind === 'image' ? (
         <BlobImage id={layer.blob} />
+      ) : layer.kind === 'qr' ? (
+        <QrImage text={layer.text} color={layer.color} bg={layer.qr_bg ?? '#FFFFFF'} />
       ) : is_holiday_logo(layer) ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -940,6 +975,28 @@ function BlobImage({ id }: { id: string }) {
   if (!src) return <div className="h-full w-full bg-black/5" />;
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={src} alt="" draggable={false} className="block h-full w-full" style={{ objectFit: 'fill' }} />;
+}
+
+function QrImage({ text, color, bg }: { text: string; color: string; bg: string }) {
+  const [src, set_src] = useState('');
+  useEffect(() => {
+    let live = true;
+    void QRCode.toDataURL(text || 'https://yomoyo.su', {
+      margin: 1,
+      width: 512,
+      color: { dark: color || '#20181B', light: bg || '#FFFFFF' },
+    })
+      .then((url) => {
+        if (live) set_src(url);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [text, color, bg]);
+  if (!src) return <div className="h-full w-full bg-black/5" />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" draggable={false} className="pointer-events-none block h-full w-full select-none object-contain" />;
 }
 
 function TextCanvas({ layer, zoom, font_tick }: { layer: design_layer; zoom: number; font_tick: number }) {
@@ -1186,7 +1243,7 @@ function LayersPanel({
               } ${selected === layer.id ? 'bg-[#0039A6]/10' : 'hover:bg-neutral-50'} ${layer.hidden ? 'opacity-40' : ''}`}
             >
               <span className="w-4 shrink-0 text-center text-[11px] text-neutral-500">
-                {layer.kind === 'image' ? '▣' : layer.kind === 'logo' ? 'Y' : 'T'}
+                {layer.kind === 'image' ? '▣' : layer.kind === 'logo' ? 'Y' : layer.kind === 'qr' ? '⊞' : 'T'}
               </span>
               {renaming === layer.id ? (
                 <input
@@ -1257,6 +1314,7 @@ function ContextMenu({
   on_font,
   on_add_text,
   on_add_logo,
+  on_add_qr,
   on_add_image,
   on_replace,
   on_duplicate,
@@ -1274,6 +1332,7 @@ function ContextMenu({
   on_font: (family: string, weight: number) => void;
   on_add_text: () => void;
   on_add_logo: () => void;
+  on_add_qr: () => void;
   on_add_image: () => void;
   on_replace: () => void;
   on_duplicate: () => void;
@@ -1307,7 +1366,7 @@ function ContextMenu({
     on_patch_bg(partial);
   };
 
-  const text_like = layer && layer.kind !== 'image';
+  const text_like = layer && (layer.kind === 'text' || layer.kind === 'logo');
   const weights = layer ? FONTS.find((item) => item.family === layer.font)?.weights ?? [400, 700] : [];
 
   return (
@@ -1335,10 +1394,11 @@ function ContextMenu({
 
         {!layer ? (
           <>
-            <div className="grid grid-cols-3 gap-1">
+            <div className="grid grid-cols-2 gap-1">
               <MenuButton label="текст" onClick={on_add_text} />
               <MenuButton label="картинка" onClick={on_add_image} />
               <MenuButton label="логотип" onClick={on_add_logo} />
+              <MenuButton label="QR" onClick={on_add_qr} />
             </div>
             <Section title="фон">
               <Segmented
@@ -1423,6 +1483,40 @@ function ContextMenu({
           </>
         ) : null}
 
+        {layer?.kind === 'qr' ? (
+          <Section title="QR-код">
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] text-neutral-500">ссылка или текст</span>
+              <input
+                type="text"
+                value={layer.text}
+                onChange={(e) => edit({ text: e.target.value })}
+                placeholder="https://yomoyo.su"
+                className="border border-neutral-200 px-2 py-1 text-xs"
+              />
+            </label>
+            <NumberRow
+              label="размер"
+              value={Math.round(layer.w)}
+              min={32}
+              max={4000}
+              suffix="px"
+              onChange={(side) =>
+                edit({ w: side, h: side, x: layer.x + (layer.w - side) / 2, y: layer.y + (layer.h - side) / 2 })
+              }
+            />
+            <ColorRow label="цвет" value={layer.color} onChange={(color) => edit({ color })} />
+            <Segmented
+              value={layer.qr_bg === '#00000000' ? 'transparent' : 'white'}
+              options={[
+                ['white', 'белый фон'],
+                ['transparent', 'прозрачный'],
+              ]}
+              onChange={(v) => edit({ qr_bg: v === 'transparent' ? '#00000000' : '#FFFFFF' })}
+            />
+          </Section>
+        ) : null}
+
         {layer?.kind === 'logo' ? (
           <Section title="вид лого">
             <Segmented<logo_variant>
@@ -1443,6 +1537,20 @@ function ContextMenu({
               }}
             />
           </Section>
+        ) : null}
+
+        {layer && is_holiday_logo(layer) ? (
+          <NumberRow
+            label="ширина"
+            value={Math.round(layer.w)}
+            min={24}
+            max={4000}
+            suffix="px"
+            onChange={(w) => {
+              const h = w / HOLIDAY_LOGO_RATIO;
+              edit({ w, h, x: layer.x + (layer.w - w) / 2, y: layer.y + (layer.h - h) / 2 });
+            }}
+          />
         ) : null}
 
         {text_like && !is_holiday_logo(layer) ? (

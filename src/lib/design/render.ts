@@ -1,3 +1,4 @@
+import QRCode from 'qrcode';
 import {
   HOLIDAY_LOGO_PNG,
   font_stack,
@@ -189,7 +190,7 @@ export async function render_doc(
   opts: { scale: number; transparent: boolean; for_site?: boolean },
 ): Promise<HTMLCanvasElement> {
   await document.fonts.ready;
-  await Promise.all(doc.layers.filter((layer) => layer.kind !== 'image').map(ensure_font));
+  await Promise.all(doc.layers.filter((layer) => layer.kind === 'text' || layer.kind === 'logo').map(ensure_font));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(doc.w * opts.scale));
   canvas.height = Math.max(1, Math.round(doc.h * opts.scale));
@@ -209,6 +210,20 @@ export async function render_doc(
     ctx.translate(-layer.w / 2, -layer.h / 2);
     if (layer.kind === 'image') {
       const bmp = layer.blob ? await load_bitmap(layer.blob) : null;
+      if (bmp) {
+        ctx.drawImage(bmp, 0, 0, layer.w, layer.h);
+        bmp.close();
+      }
+    } else if (layer.kind === 'qr') {
+      const url = await QRCode.toDataURL(layer.text || 'https://yomoyo.su', {
+        margin: 1,
+        width: Math.max(128, Math.round(Math.max(layer.w, layer.h) * opts.scale)),
+        color: {
+          dark: layer.color || '#20181B',
+          light: layer.qr_bg ?? '#FFFFFF',
+        },
+      });
+      const bmp = await load_url_bitmap(url);
       if (bmp) {
         ctx.drawImage(bmp, 0, 0, layer.w, layer.h);
         bmp.close();
