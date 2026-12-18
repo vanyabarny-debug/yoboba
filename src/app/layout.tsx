@@ -50,6 +50,10 @@ export default function root_layout({
         {default_fonts_href ? (
           <link id="yoboba-brand-google-fonts" rel="stylesheet" href={default_fonts_href} />
         ) : null}
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Montserrat+Alternates:wght@700;800;900&display=swap"
+        />
       </head>
       <body className="min-h-full bg-page text-foreground font-sans">
         {createElement(PwaRegister)}

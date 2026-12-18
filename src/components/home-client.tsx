@@ -1688,29 +1688,42 @@ export default function HomeClient({
         <div className="page-shell pb-3 min-[1024px]:hidden">
           <Link
             href="/akciya-novogodnie-podarki"
-            className="flex items-center gap-3 rounded-2xl bg-[#c1181d] px-3 py-2.5 text-white"
+            className="group relative flex items-center gap-3.5 overflow-hidden rounded-2xl bg-gradient-to-r from-[#b41319] via-[#cf1c22] to-[#980e14] px-3.5 py-3 text-white shadow-[0_8px_22px_rgba(193,24,29,0.28)] ring-1 ring-white/15"
           >
             <img
               src="/images/promos/promo-ny.png?v=1"
               alt=""
-              className="h-16 w-11 shrink-0 rounded-lg object-cover object-top"
+              className="h-16 w-12 shrink-0 rounded-xl object-cover object-top shadow-sm ring-1 ring-white/20"
             />
-            <span>
-              <span className="block text-sm font-extrabold leading-tight">новогодние подарки</span>
-              <span className="mt-0.5 block text-xs leading-snug text-white/90">
+            <span className="min-w-0 flex-1">
+              <span
+                style={{ fontFamily: '"Montserrat Alternates", var(--font-inter), system-ui, sans-serif' }}
+                className="block text-[16px] font-black leading-tight tracking-[-0.01em]"
+              >
+                новогодние подарки
+              </span>
+              <span className="mt-1 block text-xs font-medium leading-snug text-white/90">
                 чёрный сахар и зелёный жасмин — 300 ₽ до конца года
               </span>
+            </span>
+            <span
+              aria-hidden
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-sm font-bold text-white transition-transform group-active:translate-x-0.5"
+            >
+              →
             </span>
           </Link>
         </div>
       ) : null}
-      {createElement(NewsTicker, is_admin_edit ? {
-        edit_mode: true,
-        on_edit: () => {
-          set_ticker_settings(get_news_ticker_settings());
-          set_editing_ticker(true);
-        },
-      } : {})}
+      <div className={is_admin_edit ? undefined : 'hidden min-[1024px]:block'}>
+        {createElement(NewsTicker, is_admin_edit ? {
+          edit_mode: true,
+          on_edit: () => {
+            set_ticker_settings(get_news_ticker_settings());
+            set_editing_ticker(true);
+          },
+        } : {})}
+      </div>
       {!is_admin_edit && gift_pick_mode ? (
         <div className="page-shell pb-3 min-[1024px]:pb-4">
           <div className="rounded-[12px] bg-[#ffe14d] px-4 py-3 text-sm font-medium text-neutral-900">

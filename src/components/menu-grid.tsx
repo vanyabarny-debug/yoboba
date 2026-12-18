@@ -1,6 +1,7 @@
 'use client';
 
 import { createElement, useEffect, useRef, useState } from 'react';
+import NewsTicker from '@/components/news-ticker';
 import type { menu_item, promo_banner } from '@/lib/types';
 import menu_image from '@/components/menu-image';
 import menu_temp_marks from '@/components/menu-temp-marks';
@@ -199,6 +200,10 @@ export default function MenuGrid({
     );
   }
 
+  const non_empty_categories = visible_categories.filter((category) =>
+    items.some((i) => item_in_category(i, category)),
+  );
+
   return (
     <div className="space-y-8 sm:space-y-10">
       {visible_categories.map((category) => {
@@ -221,6 +226,12 @@ export default function MenuGrid({
           ? active_promos.filter((p) => p.category === category)
           : [];
         const heading_style = get_category_heading_style(category);
+        const rendered_idx = non_empty_categories.indexOf(category);
+        const show_mobile_ticker =
+          !active_category &&
+          rendered_idx >= 0 &&
+          rendered_idx % 2 === 1 &&
+          rendered_idx < non_empty_categories.length - 1;
 
         return (
           <div key={category}>
@@ -251,6 +262,12 @@ export default function MenuGrid({
                 promos: category_promos,
                 on_promo_click: on_promo_click!,
               })}
+
+            {show_mobile_ticker && (
+              <div className="mt-7 min-[1024px]:hidden">
+                {createElement(NewsTicker, { embedded: true })}
+              </div>
+            )}
           </div>
         );
       })}
