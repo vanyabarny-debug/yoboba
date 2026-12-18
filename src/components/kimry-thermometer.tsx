@@ -47,6 +47,127 @@ function format_temp(temp: number) {
   return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}°`;
 }
 
+function ThermometerDial({
+  uid,
+  angle,
+  discount,
+  loading,
+  hero = false,
+}: {
+  uid: string;
+  angle: number;
+  discount: number;
+  loading: boolean;
+  hero?: boolean;
+}) {
+  return (
+    <span
+      className={
+        hero
+          ? 'relative block w-[260px] sm:w-[320px] aspect-square drop-shadow-[0_20px_48px_rgba(8,24,52,0.55)]'
+          : 'relative block w-[120px] min-[1024px]:w-[168px] aspect-square drop-shadow-[0_8px_18px_rgba(20,45,80,0.28)] transition-transform duration-200 group-hover:scale-[1.04]'
+      }
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/images/weather/thermometer-dial.webp"
+        alt=""
+        draggable={false}
+        className="absolute inset-0 size-full select-none"
+      />
+
+      {/* скидка посередине над осью */}
+      <span
+        className={
+          hero
+            ? 'absolute z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-[0.55em] py-[0.2em] text-[26px] sm:text-[32px] font-black leading-none tabular-nums'
+            : 'absolute z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-[0.45em] py-[0.15em] text-[12px] min-[1024px]:text-[16px] font-black leading-none tabular-nums'
+        }
+        style={{
+          left: `${HUB_X * 100}%`,
+          top: '41%',
+          background: discount > 0 ? '#ff6b6b' : 'rgba(255,255,255,0.88)',
+          color: discount > 0 ? '#fff' : '#4a5868',
+          boxShadow: '0 2px 6px rgba(0,0,0,0.18)',
+        }}
+      >
+        {loading ? '…' : discount > 0 ? `−${discount}%` : '0%'}
+      </span>
+
+      {/* логотип под осью, вплавлен в циферблат */}
+      <span
+        className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 opacity-65"
+        style={{ left: `${HUB_X * 100}%`, top: '61%', mixBlendMode: 'multiply' }}
+        aria-hidden
+      >
+        <BrandWordmark
+          className={
+            hero
+              ? 'text-[16px] sm:text-[19px]'
+              : 'text-[7.5px] min-[1024px]:text-[10px]'
+          }
+        />
+      </span>
+
+      {/* стрелка: svg в координатах исходной картинки, крутится вокруг оси */}
+      <svg viewBox="0 0 655 655" className="absolute inset-0 size-full overflow-visible" aria-hidden>
+        <defs>
+          <linearGradient id={`${uid}-needle`} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#1d5fd0" />
+            <stop offset="55%" stopColor="#2f7bf0" />
+            <stop offset="100%" stopColor="#0f3f99" />
+          </linearGradient>
+          <radialGradient id={`${uid}-hub`} cx="38%" cy="34%" r="70%">
+            <stop offset="0%" stopColor="#6ea4ff" />
+            <stop offset="55%" stopColor="#1f58c4" />
+            <stop offset="100%" stopColor="#0c2f78" />
+          </radialGradient>
+          <filter id={`${uid}-shadow`} x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="5" />
+          </filter>
+        </defs>
+        <g
+          style={{
+            transform: `rotate(${angle}deg)`,
+            transformOrigin: `${HUB_X * 655}px ${HUB_Y * 655}px`,
+            transition: 'transform 1.6s cubic-bezier(0.34, 1.45, 0.5, 1)',
+          }}
+        >
+          <g transform="translate(-6 9)" opacity="0.32" filter={`url(#${uid}-shadow)`}>
+            <path
+              d={`M ${HUB_X * 655} ${HUB_Y * 655 - NEEDLE_LEN * 655} L ${HUB_X * 655 + 9} ${HUB_Y * 655} L ${HUB_X * 655} ${HUB_Y * 655 + 22} L ${HUB_X * 655 - 9} ${HUB_Y * 655} Z`}
+              fill="#0b1d3a"
+            />
+          </g>
+          <path
+            d={`M ${HUB_X * 655} ${HUB_Y * 655 - NEEDLE_LEN * 655} L ${HUB_X * 655 + 9} ${HUB_Y * 655} L ${HUB_X * 655} ${HUB_Y * 655 + 22} L ${HUB_X * 655 - 9} ${HUB_Y * 655} Z`}
+            fill={`url(#${uid}-needle)`}
+            stroke="#0a2a66"
+            strokeWidth="1.5"
+          />
+        </g>
+        <circle
+          cx={HUB_X * 655 - 4}
+          cy={HUB_Y * 655 + 6}
+          r="22"
+          fill="#0b1d3a"
+          opacity="0.25"
+          filter={`url(#${uid}-shadow)`}
+        />
+        <circle
+          cx={HUB_X * 655}
+          cy={HUB_Y * 655}
+          r="20"
+          fill={`url(#${uid}-hub)`}
+          stroke="#0a2a66"
+          strokeWidth="1.5"
+        />
+        <ellipse cx={HUB_X * 655 - 6} cy={HUB_Y * 655 - 7} rx="7" ry="4.5" fill="#fff" opacity="0.45" />
+      </svg>
+    </span>
+  );
+}
+
 export default function KimryThermometer() {
   const [data, set_data] = useState<weather_data | null>(null);
   const [open, set_open] = useState(false);
@@ -78,135 +199,120 @@ export default function KimryThermometer() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!open) return;
+    const prev_overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    function on_key(e: KeyboardEvent) {
+      if (e.key === 'Escape') set_open(false);
+    }
+    window.addEventListener('keydown', on_key);
+    return () => {
+      document.body.style.overflow = prev_overflow;
+      window.removeEventListener('keydown', on_key);
+    };
+  }, [open]);
+
   const temp = data?.temp ?? null;
   const discount = data?.discount ?? 0;
 
   return (
-    <div
-      className="fixed z-40 left-[calc(0.75rem+var(--safe-left))] bottom-[calc(5.25rem+var(--safe-bottom))] min-[1024px]:left-6 min-[1024px]:bottom-6"
-      onMouseEnter={() => set_open(true)}
-      onMouseLeave={() => set_open(false)}
-    >
-      <button
-        type="button"
-        onClick={() => set_open((v) => !v)}
-        aria-expanded={open}
-        aria-label={
-          temp === null
-            ? 'погода в Кимрах'
-            : `в Кимрах ${format_temp(temp)}, морозная скидка ${discount}%`
-        }
-        className="group flex flex-col items-center gap-0.5 bg-transparent p-0"
-      >
-        <span className="relative block w-[120px] min-[1024px]:w-[168px] aspect-square drop-shadow-[0_8px_18px_rgba(20,45,80,0.28)] transition-transform duration-200 group-hover:scale-[1.04]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/images/weather/thermometer-dial.webp"
-            alt=""
-            draggable={false}
-            className="absolute inset-0 size-full select-none"
+    <>
+      <div className="fixed z-40 left-[calc(0.75rem+var(--safe-left))] bottom-[calc(5.25rem+var(--safe-bottom))] min-[1024px]:left-6 min-[1024px]:bottom-6">
+        <button
+          type="button"
+          onClick={() => set_open(true)}
+          aria-expanded={open}
+          aria-label={
+            temp === null
+              ? 'погода в Кимрах'
+              : `в Кимрах ${format_temp(temp)}, морозная скидка ${discount}%`
+          }
+          className="group flex flex-col items-center gap-0.5 bg-transparent p-0"
+        >
+          <ThermometerDial
+            uid="kimry-mini"
+            angle={angle}
+            discount={discount}
+            loading={data === null}
           />
-
-          {/* скидка посередине над осью */}
-          <span
-            className="absolute z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-[0.45em] py-[0.15em] text-[12px] min-[1024px]:text-[16px] font-black leading-none tabular-nums"
-            style={{
-              left: `${HUB_X * 100}%`,
-              top: '41%',
-              background: discount > 0 ? '#ff6b6b' : 'rgba(255,255,255,0.85)',
-              color: discount > 0 ? '#fff' : '#4a5868',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.18)',
-            }}
-          >
-            {data === null ? '…' : discount > 0 ? `−${discount}%` : '0%'}
+          <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] min-[1024px]:text-[13px] font-bold text-neutral-700 shadow-sm backdrop-blur">
+            погода в кимрах
           </span>
-
-          {/* логотип под осью, вплавлен в циферблат */}
-          <span
-            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 opacity-65"
-            style={{ left: `${HUB_X * 100}%`, top: '61%', mixBlendMode: 'multiply' }}
-            aria-hidden
-          >
-            <BrandWordmark className="text-[7.5px] min-[1024px]:text-[10px]" />
-          </span>
-
-          {/* стрелка: svg в координатах исходной картинки, крутится вокруг оси */}
-          <svg viewBox="0 0 655 655" className="absolute inset-0 size-full overflow-visible" aria-hidden>
-            <defs>
-              <linearGradient id="kimry-needle" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#1d5fd0" />
-                <stop offset="55%" stopColor="#2f7bf0" />
-                <stop offset="100%" stopColor="#0f3f99" />
-              </linearGradient>
-              <radialGradient id="kimry-hub" cx="38%" cy="34%" r="70%">
-                <stop offset="0%" stopColor="#6ea4ff" />
-                <stop offset="55%" stopColor="#1f58c4" />
-                <stop offset="100%" stopColor="#0c2f78" />
-              </radialGradient>
-              <filter id="kimry-shadow" x="-50%" y="-50%" width="200%" height="200%">
-                <feGaussianBlur stdDeviation="5" />
-              </filter>
-            </defs>
-            <g
-              style={{
-                transform: `rotate(${angle}deg)`,
-                transformOrigin: `${HUB_X * 655}px ${HUB_Y * 655}px`,
-                transition: 'transform 1.6s cubic-bezier(0.34, 1.45, 0.5, 1)',
-              }}
-            >
-              <g transform="translate(-6 9)" opacity="0.32" filter="url(#kimry-shadow)">
-                <path
-                  d={`M ${HUB_X * 655} ${HUB_Y * 655 - NEEDLE_LEN * 655} L ${HUB_X * 655 + 9} ${HUB_Y * 655} L ${HUB_X * 655} ${HUB_Y * 655 + 22} L ${HUB_X * 655 - 9} ${HUB_Y * 655} Z`}
-                  fill="#0b1d3a"
-                />
-              </g>
-              <path
-                d={`M ${HUB_X * 655} ${HUB_Y * 655 - NEEDLE_LEN * 655} L ${HUB_X * 655 + 9} ${HUB_Y * 655} L ${HUB_X * 655} ${HUB_Y * 655 + 22} L ${HUB_X * 655 - 9} ${HUB_Y * 655} Z`}
-                fill="url(#kimry-needle)"
-                stroke="#0a2a66"
-                strokeWidth="1.5"
-              />
-            </g>
-            <circle cx={HUB_X * 655 - 4} cy={HUB_Y * 655 + 6} r="22" fill="#0b1d3a" opacity="0.25" filter="url(#kimry-shadow)" />
-            <circle cx={HUB_X * 655} cy={HUB_Y * 655} r="20" fill="url(#kimry-hub)" stroke="#0a2a66" strokeWidth="1.5" />
-            <ellipse cx={HUB_X * 655 - 6} cy={HUB_Y * 655 - 7} rx="7" ry="4.5" fill="#fff" opacity="0.45" />
-          </svg>
-        </span>
-        <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] min-[1024px]:text-[13px] font-bold text-neutral-700 shadow-sm backdrop-blur">
-          погода в кимрах
-        </span>
-      </button>
+        </button>
+      </div>
 
       {open ? (
-        <div className="absolute left-0 bottom-full mb-2 w-[240px] rounded-2xl bg-white p-3.5 text-left shadow-[0_10px_30px_rgba(0,0,0,0.16)] border border-black/[0.05] animate-in fade-in zoom-in-95 duration-150">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
-            морозная скидка
-          </p>
-          <p className="mt-1 text-lg font-extrabold leading-tight text-neutral-900">
-            {temp === null ? (
-              data === null ? (
-                <span className="skeleton inline-block h-5 w-32 rounded-md align-middle" />
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="погода в Кимрах и морозная скидка"
+          className="fixed inset-0 z-[70] flex flex-col items-center justify-center px-6 py-8 text-center animate-in fade-in duration-200"
+        >
+          <button
+            type="button"
+            aria-label="закрыть"
+            onClick={() => set_open(false)}
+            className="absolute inset-0 bg-[#0d1b2a]/75 backdrop-blur-md"
+          />
+
+          <button
+            type="button"
+            aria-label="закрыть"
+            onClick={() => set_open(false)}
+            className="absolute right-5 top-[calc(1.25rem+var(--safe-top))] z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-2xl leading-none text-white backdrop-blur transition-colors hover:bg-white/25"
+          >
+            ×
+          </button>
+
+          <div className="relative z-10 flex w-full max-w-sm flex-col items-center animate-in zoom-in-95 duration-200">
+            <p className="text-xs font-bold uppercase tracking-[0.25em] text-white/70">
+              морозная скидка · кимры
+            </p>
+
+            <div className="mt-5">
+              <ThermometerDial
+                uid="kimry-hero"
+                angle={angle}
+                discount={discount}
+                loading={data === null}
+                hero
+              />
+            </div>
+
+            <p className="mt-6 text-3xl sm:text-4xl font-extrabold leading-tight text-white tabular-nums">
+              {temp === null ? (
+                data === null ? (
+                  '…'
+                ) : (
+                  'погода недоступна'
+                )
               ) : (
-                'погода недоступна'
-              )
-            ) : (
-              <>
-                в кимрах {format_temp(temp)}
-                {discount > 0 ? (
-                  <>
-                    {' '}— скидка <span className="text-accent">{discount}%</span>
-                  </>
-                ) : null}
-              </>
-            )}
-          </p>
-          <p className="mt-1.5 text-xs leading-relaxed text-neutral-600">
-            каждый градус мороза — 1% скидки, до −30°. ниже −30° — сразу{' '}
-            <b className="text-neutral-900">50%</b>.
-          </p>
-          <p className="mt-1.5 text-[11px] text-neutral-400">обновляется каждые 10 минут</p>
+                <>
+                  {format_temp(temp)}
+                  {discount > 0 ? (
+                    <span className="ml-2 text-[#ff6b6b]">−{discount}%</span>
+                  ) : null}
+                </>
+              )}
+            </p>
+
+            <p className="mt-3 max-w-xs text-sm leading-relaxed text-white/80">
+              каждый градус мороза — 1% скидки, до −30°. ниже −30° — сразу{' '}
+              <b className="text-white">50%</b>.
+            </p>
+            <p className="mt-2 text-xs text-white/45">обновляется каждые 10 минут</p>
+
+            <button
+              type="button"
+              onClick={() => set_open(false)}
+              className="mt-7 rounded-pill bg-white px-8 py-3 text-sm font-bold text-neutral-900 shadow-lg transition-transform active:scale-95"
+            >
+              понятно
+            </button>
+          </div>
         </div>
       ) : null}
-    </div>
+    </>
   );
 }
