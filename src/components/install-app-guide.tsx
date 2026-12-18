@@ -34,7 +34,11 @@ function is_standalone() {
 }
 
 function is_ios_in_app_browser() {
-  return /CriOS|FxiOS|EdgiOS|OPiOS|YaBrowser|Telegram|VKClient|Instagram/i.test(navigator.userAgent);
+  return /Telegram|VKClient|Instagram|FBAN|FBAV|WhatsApp/i.test(navigator.userAgent);
+}
+
+function is_ios_chrome() {
+  return /CriOS/i.test(navigator.userAgent);
 }
 
 function AppIcon({ size = 72 }: { size?: number }) {
@@ -76,26 +80,47 @@ function ShareIcon() {
   );
 }
 
-const ios_steps: step[] = [
-  {
-    kicker: 'шаг 1',
-    title: 'нажми «поделиться»',
-    visual: (
-      <Frame>
-        <div className="flex items-center justify-around text-[#20181b]/30">
-          <span className="text-xl">‹</span>
-          <span className="text-xl">›</span>
+const ios_safari_step1: step = {
+  kicker: 'шаг 1',
+  title: 'нажми ••• и «поделиться»',
+  visual: (
+    <Frame>
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between rounded-2xl bg-[#20181b]/5 px-3.5 py-2.5 text-xs font-semibold text-[#20181b]/45">
+          <span>yomoyo.su</span>
           <Hit>
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#20181b] text-white">
-              <ShareIcon />
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#20181b] text-sm tracking-tighter text-white">
+              •••
             </span>
           </Hit>
-          <span className="h-4 w-4 rounded border-2 border-current" />
-          <span className="h-4 w-4 rounded-sm border-2 border-current" />
         </div>
-      </Frame>
-    ),
-  },
+        <div className="flex items-center justify-between rounded-2xl bg-[#20181b] px-4 py-2.5 text-sm font-semibold text-white">
+          <span>поделиться</span>
+          <ShareIcon />
+        </div>
+      </div>
+    </Frame>
+  ),
+};
+
+const ios_chrome_step1: step = {
+  kicker: 'шаг 1',
+  title: 'нажми «поделиться» справа',
+  visual: (
+    <Frame>
+      <div className="flex items-center justify-between rounded-2xl bg-[#20181b]/5 px-3.5 py-2.5 text-xs font-semibold text-[#20181b]/45">
+        <span>yomoyo.su</span>
+        <Hit>
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#20181b] text-white">
+            <ShareIcon />
+          </span>
+        </Hit>
+      </div>
+    </Frame>
+  ),
+};
+
+const ios_common_steps: step[] = [
   {
     kicker: 'шаг 2',
     title: '«на экран домой»',
@@ -176,6 +201,7 @@ export default function InstallAppGuide() {
   const [dev, set_dev] = useState<device>('ios');
   const [installed, set_installed] = useState(false);
   const [in_app, set_in_app] = useState(false);
+  const [ios_chrome, set_ios_chrome] = useState(false);
   const [prompt, set_prompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [qr, set_qr] = useState('');
   const [copied, set_copied] = useState(false);
@@ -188,6 +214,7 @@ export default function InstallAppGuide() {
     set_dev(d);
     set_installed(is_standalone());
     set_in_app(d === 'ios' && is_ios_in_app_browser());
+    set_ios_chrome(d === 'ios' && is_ios_chrome());
     set_prompt(window.__yoboba_install_prompt ?? null);
   }
 
@@ -234,6 +261,7 @@ export default function InstallAppGuide() {
     set_i(0);
   }
 
+  const ios_steps = [ios_chrome ? ios_chrome_step1 : ios_safari_step1, ...ios_common_steps];
   const steps = dev === 'ios' ? ios_steps : dev === 'android' && !prompt ? android_steps : [];
   const is_stepper = ready && !installed && !in_app && steps.length > 0;
   const step = steps[i];
