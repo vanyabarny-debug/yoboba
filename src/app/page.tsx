@@ -10,12 +10,14 @@ import {
 import { read_published_menu } from '@/lib/menu-catalog-server';
 import { read_finance_state } from '@/lib/finance/finance-server';
 import { with_recipe_compositions } from '@/lib/finance/menu-composition';
-import { default_promos } from '@/lib/promo-store';
+import { resolve_promo_store, type promo_store } from '@/lib/promo-store';
+import { read_published_catalog } from '@/lib/published-catalog';
 import {
   default_sidebar_interval_ms,
   default_sidebar_slides,
 } from '@/lib/sidebar-ad-store';
 import HomeClient from '@/components/home-client';
+import { HomeSkeleton } from '@/components/page-skeleton';
 import type { story } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -37,15 +39,17 @@ async function resolve_live_menu() {
 
 export default async function home_page() {
   const live = await resolve_live_menu();
+  const published_promos = await read_published_catalog<promo_store>('promos').catch(() => null);
+  const promos = resolve_promo_store(published_promos).promos;
 
   if (!is_supabase_configured()) {
     return createElement(
       Suspense,
-      { fallback: <div className="min-h-screen bg-page" /> },
+      { fallback: <HomeSkeleton /> },
       createElement(HomeClient, {
         initial_menu: live.items,
         initial_categories: live.categories,
-        initial_promos: default_promos,
+        initial_promos: promos,
         initial_sidebar_slides: default_sidebar_slides,
         initial_sidebar_interval_ms: default_sidebar_interval_ms,
         initial_stories: demo_stories,
@@ -69,10 +73,11 @@ export default async function home_page() {
 
   return createElement(
     Suspense,
-    { fallback: <div className="min-h-screen bg-page" /> },
+    { fallback: <HomeSkeleton /> },
     createElement(HomeClient, {
       initial_menu: live.items.length ? live.items : apply_menu_item_badges(default_menu_items),
       initial_categories: live.categories,
+      initial_promos: promos,
       initial_stories: stories,
       demo_mode: false,
     })

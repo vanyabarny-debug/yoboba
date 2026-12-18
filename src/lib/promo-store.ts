@@ -149,6 +149,12 @@ export function get_default_promo_store(): promo_store {
   };
 }
 
+/** опубликованный стор акций с учётом дефолтов из кода — одинаково на сервере и в браузере */
+export function resolve_promo_store(published: promo_store | null | undefined): promo_store {
+  if (!published?.promos) return get_default_promo_store();
+  return merge_with_code_defaults({ ...published, version: promo_store_version });
+}
+
 function merge_with_code_defaults(parsed: promo_store): promo_store {
   const default_ids = default_promo_ids();
   const default_by_id = new Map(default_promos.map((def) => [def.id, def]));

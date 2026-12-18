@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import type { promo_banner } from '@/lib/types';
 import { resolve_promo_title_layout } from '@/lib/promo-title-layout';
 import PromoTitleOnImage from '@/components/promo-title-on-image';
+import SkeletonImg from '@/components/skeleton-img';
 import promo_image_vignette_layer from '@/components/promo-image-vignette';
 import type { promo_title_layout } from '@/lib/promo-title-layout';
 import type { promo_image_vignette } from '@/lib/promo-image-vignette';
@@ -33,13 +34,11 @@ export default function promo_image_with_title({
     : undefined;
 
   return (
-    <div className={`relative size-full overflow-hidden bg-neutral-950 ${className}`}>
-      <img
+    <div className={`relative size-full overflow-hidden ${className}`}>
+      <SkeletonImg
         src={promo.image_url}
-        alt=""
         className="absolute inset-0 size-full object-cover object-center select-none"
         style={img_style}
-        draggable={false}
       />
       {createElement(promo_image_vignette_layer, { vignette: promo.image_vignette })}
       {!promo.title_in_image &&

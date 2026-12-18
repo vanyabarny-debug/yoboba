@@ -356,30 +356,10 @@ export default function PromoBanners({
                       onClick={() =>
                         edit_mode ? on_edit_promo?.(promo) : on_promo_click(promo)
                       }
-                      className="flex w-[124px] flex-col items-center gap-2 text-center"
+                      aria-label={promo.title.replace(/\n+/g, ' ')}
+                      className="block w-[116px] aspect-[4/5] overflow-hidden rounded-[20px] shadow-[0_2px_14px_rgba(0,0,0,0.06),0_0_0_3px_#f4f5f6,0_0_0_7px_#ff6b6b] text-left"
                     >
-                      <span className="block w-[116px] aspect-[4/5] overflow-hidden rounded-[20px] bg-neutral-200 shadow-[0_2px_14px_rgba(0,0,0,0.06),0_0_0_3px_#f4f5f6,0_0_0_7px_#ff6b6b]">
-                        <img
-                          src={promo.image_url}
-                          alt=""
-                          className="size-full object-cover"
-                          style={
-                            promo.image_crop
-                              ? {
-                                  objectPosition: `${promo.image_crop.x}% ${promo.image_crop.y}%`,
-                                  transform:
-                                    promo.image_crop.scale && promo.image_crop.scale !== 1
-                                      ? `scale(${promo.image_crop.scale})`
-                                      : undefined,
-                                  transformOrigin: `${promo.image_crop.x}% ${promo.image_crop.y}%`,
-                                }
-                              : undefined
-                          }
-                        />
-                      </span>
-                      <span className="w-full px-0.5 text-sm font-extrabold leading-snug text-neutral-900">
-                        {promo.title.replace(/\n+/g, ' ')}
-                      </span>
+                      {createElement(promo_image_with_title, { promo })}
                     </button>
                     {edit_mode &&
                       on_edit_promo &&
@@ -394,14 +374,10 @@ export default function PromoBanners({
                 <button
                   type="button"
                   onClick={on_add_promo}
-                  className="flex w-[124px] flex-shrink-0 flex-col items-center gap-2 text-center"
+                  className="flex w-[116px] aspect-[4/5] flex-shrink-0 items-center justify-center rounded-[20px] border-2 border-dashed border-surface bg-white text-2xl text-neutral-400 shadow-[0_2px_14px_rgba(0,0,0,0.06)]"
+                  aria-label="добавить акцию"
                 >
-                  <span className="flex w-[116px] aspect-[4/5] items-center justify-center rounded-[20px] border-2 border-dashed border-surface bg-white text-2xl text-neutral-400 shadow-[0_2px_14px_rgba(0,0,0,0.06)]">
-                    +
-                  </span>
-                  <span className="w-full text-sm font-extrabold text-neutral-500">
-                    акция
-                  </span>
+                  +
                 </button>
               )}
               {/* хвостик, чтобы последнюю плашку можно было доскроллить; обрезка в покое — по правому краю экрана */}
@@ -440,48 +416,38 @@ export default function PromoBanners({
                   data-promo-index={index}
                   className={promo_drop_class(
                     index,
-                    `relative flex-shrink-0 w-[164px] sm:w-[188px] flex flex-col gap-2 transition-[transform,opacity,box-shadow] ${
+                    `relative flex-shrink-0 w-[164px] sm:w-[188px] aspect-[4/5] rounded-card overflow-hidden isolate transition-[transform,opacity,box-shadow] ${
                       edit_mode && !promo.is_active ? 'opacity-45' : ''
                     }`
                   )}
                 >
-                  <div className="relative w-full aspect-[4/5] rounded-card overflow-hidden isolate">
-                    {promo_drag_handle(index, 'absolute top-2 left-2 z-40')}
-                    {promo_move_buttons(promo, index, 'bottom-2 left-2 right-2 justify-center')}
-                    <button
-                      type="button"
-                      onClick={() => (edit_mode ? on_edit_promo?.(promo) : on_promo_click(promo))}
-                      className="relative block size-full overflow-hidden text-left hover:brightness-[1.03] transition-[filter,opacity]"
-                    >
-                      {createElement(promo_image_with_title, { promo })}
-                    </button>
-                    {edit_mode &&
-                      on_edit_promo &&
-                      createElement(edit_pencil, {
-                        label: `править «${promo.title}»`,
-                        onClick: () => on_edit_promo(promo),
-                        className: 'absolute top-2 right-2 z-20',
-                      })}
-                  </div>
+                  {promo_drag_handle(index, 'absolute top-2 left-2 z-40')}
+                  {promo_move_buttons(promo, index, 'bottom-2 left-2 right-2 justify-center')}
                   <button
                     type="button"
                     onClick={() => (edit_mode ? on_edit_promo?.(promo) : on_promo_click(promo))}
-                    className="w-full px-0.5 text-left text-sm font-extrabold leading-snug text-neutral-900 line-clamp-2"
+                    aria-label={promo.title.replace(/\n+/g, ' ')}
+                    className="relative block size-full overflow-hidden text-left hover:brightness-[1.03] transition-[filter,opacity]"
                   >
-                    {promo.title.replace(/\n+/g, ' ')}
+                    {createElement(promo_image_with_title, { promo })}
                   </button>
+                  {edit_mode &&
+                    on_edit_promo &&
+                    createElement(edit_pencil, {
+                      label: `править «${promo.title}»`,
+                      onClick: () => on_edit_promo(promo),
+                      className: 'absolute top-2 right-2 z-20',
+                    })}
                 </div>
               ))}
               {edit_mode && on_add_promo && (
-                <div className="flex-shrink-0 w-[164px] sm:w-[188px] flex flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={on_add_promo}
-                    className="w-full aspect-[4/5] rounded-card border border-dashed border-surface bg-white text-sm text-neutral-500"
-                  >
-                    + акция
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={on_add_promo}
+                  className="flex-shrink-0 w-[164px] sm:w-[188px] aspect-[4/5] rounded-card border border-dashed border-surface bg-white text-sm text-neutral-500"
+                >
+                  + акция
+                </button>
               )}
             </div>
           </div>

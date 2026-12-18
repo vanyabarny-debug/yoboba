@@ -1448,6 +1448,15 @@ function ContextMenu({
                   : 'перенос по ширине рамки. ⌥ + пробел — неразрывный пробел.'}
               </p>
             </div>
+            <label className="flex cursor-pointer items-center justify-between gap-2 bg-neutral-50 px-2.5 py-2 text-xs">
+              <span>показывать на сайте</span>
+              <input
+                type="checkbox"
+                checked={Boolean(layer.site_text)}
+                onChange={(e) => edit({ site_text: e.target.checked })}
+                className="accent-[#20181b]"
+              />
+            </label>
           </>
         ) : null}
 

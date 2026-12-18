@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { NEWS_FORMAT, slug, type design_doc } from '@/lib/design/model';
+import { largest_text, NEWS_FORMAT, slug, type design_doc } from '@/lib/design/model';
 import { canvas_blob, render_doc } from '@/lib/design/render';
 import { classify_promo_link } from '@/lib/promo-link';
 import {
@@ -34,12 +34,13 @@ export default function ExportDialog({ doc, on_close }: { doc: design_doc; on_cl
   const [error, set_error] = useState('');
 
   const [ready_blob, set_ready_blob] = useState<Blob | null>(null);
-  const [title, set_title] = useState(doc.name.trim() || 'новость');
+  const [site_blob, set_site_blob] = useState<Blob | null>(null);
+  const [title, set_title] = useState(() => largest_text(doc));
   const [subtitle, set_subtitle] = useState('');
   const [badge, set_badge] = useState('');
   const [link_url, set_link_url] = useState('');
   const [cta_label, set_cta_label] = useState('подробнее');
-  const [title_in_image, set_title_in_image] = useState(true);
+  const [title_in_image, set_title_in_image] = useState(false);
 
   const clear = kind === 'png' && transparent;
   const doc_ratio = doc.w / doc.h;
@@ -63,7 +64,7 @@ export default function ExportDialog({ doc, on_close }: { doc: design_doc; on_cl
     };
   }, [doc, kind, clear, quality, scale, step]);
 
-  const preview_url = useMemo(() => (ready_blob ? URL.createObjectURL(ready_blob) : ''), [ready_blob]);
+  const preview_url = useMemo(() => (site_blob ? URL.createObjectURL(site_blob) : ''), [site_blob]);
 
   useEffect(() => {
     if (!preview_url) return;
@@ -96,12 +97,16 @@ export default function ExportDialog({ doc, on_close }: { doc: design_doc; on_cl
     }
   }
 
-  async function open_news_directly() {
+  async function open_news_step() {
     set_busy(true);
     set_error('');
     try {
-      const blob = await build(doc, kind, clear, quality, scale);
-      set_ready_blob(blob);
+      const [full, clean] = await Promise.all([
+        ready_blob ? Promise.resolve(ready_blob) : build(doc, kind, clear, quality, scale, false),
+        build(doc, kind, clear, quality, scale, true),
+      ]);
+      set_ready_blob(full);
+      set_site_blob(clean);
       set_step('news');
     } catch (err) {
       set_error(err instanceof Error ? err.message : 'не удалось собрать файл');
@@ -125,7 +130,7 @@ export default function ExportDialog({ doc, on_close }: { doc: design_doc; on_cl
     set_busy(true);
     set_error('');
     try {
-      const blob = ready_blob ?? (await build(doc, 'jpeg', false, 92, 1));
+      const blob = site_blob ?? (await build(doc, 'jpeg', false, 92, 1, true));
       const ext = blob.type === 'image/png' ? 'png' : 'jpg';
       const form = new FormData();
       form.append('file', new File([blob], `news.${ext}`, { type: blob.type || 'image/jpeg' }));
@@ -272,7 +277,7 @@ export default function ExportDialog({ doc, on_close }: { doc: design_doc; on_cl
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void open_news_directly()}
+                onClick={() => void open_news_step()}
                 className="border border-black/15 px-3 py-2.5 text-xs hover:bg-neutral-50 disabled:opacity-40"
               >
                 в новости сайта
@@ -293,7 +298,7 @@ export default function ExportDialog({ doc, on_close }: { doc: design_doc; on_cl
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => set_step('news')}
+                onClick={() => void open_news_step()}
                 className="flex-1 bg-[#20181b] py-2.5 text-white"
               >
                 поделиться в новости
@@ -435,8 +440,15 @@ export default function ExportDialog({ doc, on_close }: { doc: design_doc; on_cl
   );
 }
 
-async function build(doc: design_doc, kind: kind, transparent: boolean, quality: number, scale: number) {
-  const canvas = await render_doc(doc, { scale, transparent });
+async function build(
+  doc: design_doc,
+  kind: kind,
+  transparent: boolean,
+  quality: number,
+  scale: number,
+  for_site = false,
+) {
+  const canvas = await render_doc(doc, { scale, transparent, for_site });
   return kind === 'png' ? canvas_blob(canvas, 'image/png') : canvas_blob(canvas, 'image/jpeg', quality / 100);
 }
 

@@ -852,9 +852,9 @@ export default function HomeClient({
       set_promos(get_promo_store().promos);
     }
 
-    reload_promos();
+    if (admin_edit_mode) reload_promos();
     return subscribe_promo_store(reload_promos);
-  }, []);
+  }, [admin_edit_mode]);
 
   useEffect(() => {
     if (!admin_edit_mode) return;

@@ -167,7 +167,7 @@ async function load_bitmap(id: string) {
 
 export async function render_doc(
   doc: design_doc,
-  opts: { scale: number; transparent: boolean },
+  opts: { scale: number; transparent: boolean; for_site?: boolean },
 ): Promise<HTMLCanvasElement> {
   await document.fonts.ready;
   await Promise.all(doc.layers.filter((layer) => layer.kind !== 'image').map(ensure_font));
@@ -181,6 +181,7 @@ export async function render_doc(
   if (!opts.transparent) paint_bg(ctx, doc.bg, doc.w, doc.h);
   for (const layer of doc.layers) {
     if (layer.hidden) continue;
+    if (opts.for_site && layer.kind === 'text' && !layer.site_text) continue;
     ctx.save();
     ctx.globalAlpha = layer.opacity;
     ctx.translate(layer.x + layer.w / 2, layer.y + layer.h / 2);

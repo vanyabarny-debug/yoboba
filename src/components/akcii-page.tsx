@@ -7,19 +7,14 @@ import PromoStoryViewer from '@/components/promo-story-viewer';
 import SiteContentPage from '@/components/site-content-page';
 import type { promo_banner } from '@/lib/types';
 import { get_promo_store, subscribe_promo_store } from '@/lib/promo-store';
-import { default_promos } from '@/lib/promo-store';
 
-export default function AkciiPage() {
+export default function AkciiPage({ initial_promos }: { initial_promos: promo_banner[] }) {
   const router = useRouter();
-  const [promos, set_promos] = useState<promo_banner[]>(default_promos);
+  const [promos, set_promos] = useState<promo_banner[]>(initial_promos);
   const [story_index, set_story_index] = useState<number | null>(null);
 
   useEffect(() => {
-    function reload() {
-      set_promos(get_promo_store().promos);
-    }
-    reload();
-    return subscribe_promo_store(reload);
+    return subscribe_promo_store(() => set_promos(get_promo_store().promos));
   }, []);
 
   const active_promos = promos.filter((p) => p.is_active);

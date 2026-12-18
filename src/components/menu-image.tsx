@@ -25,11 +25,9 @@ function is_unusable_src(src: string | null | undefined) {
 function skeleton({ className = '', fill = false }: { className?: string; fill?: boolean }) {
   return (
     <div
-      className={`${fill ? 'h-full w-full' : 'aspect-square'} overflow-hidden bg-white ${className}`}
+      className={`${fill ? 'h-full w-full' : 'aspect-square'} skeleton ${className}`}
       aria-hidden
-    >
-      <div className="h-full w-full animate-pulse bg-gradient-to-br from-neutral-100 via-white to-neutral-100" />
-    </div>
+    />
   );
 }
 
@@ -83,7 +81,7 @@ function MenuImageInner({
       } ${fill ? 'h-full w-full' : 'aspect-square'} ${className}`}
     >
       {!loaded && (
-        <div className="absolute inset-0 animate-pulse bg-gradient-to-br from-neutral-100 via-white to-neutral-100" />
+        <div className="skeleton absolute inset-0" aria-hidden />
       )}
       <img
         ref={img_ref}

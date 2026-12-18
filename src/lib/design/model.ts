@@ -30,6 +30,8 @@ export type design_layer = {
   color: string;
   align: design_align;
   text_mode: text_mode;
+  /** при экспорте на сайт впечатывать этот текст в картинку (по умолчанию текст скрывается) */
+  site_text?: boolean;
   blob: string;
 };
 
@@ -245,4 +247,15 @@ export function slug(text: string) {
       .replace(/[^\p{L}\p{N}]+/gu, '-')
       .replace(/^-+|-+$/g, '') || 'макет'
   );
+}
+
+/** самый крупный видимый текстовый слой — для автозаголовка при публикации на сайт */
+export function largest_text(doc: design_doc): string {
+  let best: design_layer | null = null;
+  for (const layer of doc.layers) {
+    if (layer.hidden || layer.kind !== 'text') continue;
+    if (!layer.text.trim()) continue;
+    if (!best || layer.size > best.size) best = layer;
+  }
+  return (best?.text.trim() || doc.name.trim() || 'новость').replace(/\s+/g, ' ');
 }
