@@ -6,12 +6,16 @@ import { designer_is_admin } from '@/lib/designer/require-admin';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const MAX_BYTES = 15 * 1024 * 1024;
+const MAX_BYTES = 30 * 1024 * 1024;
 
 const EXT_BY_TYPE: Record<string, string> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
   'image/webp': 'webp',
+  'image/gif': 'gif',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/quicktime': 'mov',
 };
 
 export async function POST(request: Request) {
@@ -26,10 +30,13 @@ export async function POST(request: Request) {
   }
   const ext = EXT_BY_TYPE[file.type];
   if (!ext) {
-    return NextResponse.json({ error: 'поддерживаются только PNG, JPEG и WebP' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'поддерживаются PNG, JPEG, WebP, GIF, MP4, WebM и MOV' },
+      { status: 400 }
+    );
   }
   if (file.size === 0 || file.size > MAX_BYTES) {
-    return NextResponse.json({ error: 'файл пустой или больше 15 МБ' }, { status: 400 });
+    return NextResponse.json({ error: 'файл пустой или больше 30 МБ' }, { status: 400 });
   }
 
   const buf = Buffer.from(await file.arrayBuffer());

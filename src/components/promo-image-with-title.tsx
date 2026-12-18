@@ -16,7 +16,13 @@ type props = {
   on_layout_change?: (layout: promo_title_layout) => void;
 };
 
-/** картинка акции на весь кадр + опциональный заголовок (без правки файлов) */
+export function is_promo_video_url(url: string | null | undefined) {
+  if (!url) return false;
+  if (url.startsWith('data:video/')) return true;
+  return /\.(mp4|webm|mov)(\?|#|$)/i.test(url);
+}
+
+/** картинка или видео акции на весь кадр + опциональный заголовок (без правки файлов) */
 export default function promo_image_with_title({
   promo,
   className = '',
@@ -32,14 +38,27 @@ export default function promo_image_with_title({
         transformOrigin: `${crop.x}% ${crop.y}%`,
       }
     : undefined;
+  const is_video = is_promo_video_url(promo.image_url);
 
   return (
     <div className={`relative size-full overflow-hidden ${className}`}>
-      <SkeletonImg
-        src={promo.image_url}
-        className="absolute inset-0 size-full object-cover object-center select-none"
-        style={img_style}
-      />
+      {is_video ? (
+        <video
+          src={promo.image_url}
+          autoPlay
+          muted
+          loop
+          playsInline
+          className="absolute inset-0 size-full object-cover object-center select-none"
+          style={img_style}
+        />
+      ) : (
+        <SkeletonImg
+          src={promo.image_url}
+          className="absolute inset-0 size-full object-cover object-center select-none"
+          style={img_style}
+        />
+      )}
       {createElement(promo_image_vignette_layer, { vignette: promo.image_vignette })}
       {!promo.title_in_image &&
         createElement(PromoTitleOnImage, {

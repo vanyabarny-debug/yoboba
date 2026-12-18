@@ -357,7 +357,7 @@ export default function PromoBanners({
                         edit_mode ? on_edit_promo?.(promo) : on_promo_click(promo)
                       }
                       aria-label={promo.title.replace(/\n+/g, ' ')}
-                      className="block w-[116px] aspect-[4/5] overflow-hidden rounded-[20px] shadow-[0_2px_14px_rgba(0,0,0,0.06),0_0_0_3px_#f4f5f6,0_0_0_7px_#ff6b6b] text-left"
+                      className="block w-[138px] aspect-[4/5] overflow-hidden rounded-[20px] shadow-[0_2px_14px_rgba(0,0,0,0.06)] text-left"
                     >
                       {createElement(promo_image_with_title, { promo })}
                     </button>
@@ -374,7 +374,7 @@ export default function PromoBanners({
                 <button
                   type="button"
                   onClick={on_add_promo}
-                  className="flex w-[116px] aspect-[4/5] flex-shrink-0 items-center justify-center rounded-[20px] border-2 border-dashed border-surface bg-white text-2xl text-neutral-400 shadow-[0_2px_14px_rgba(0,0,0,0.06)]"
+                  className="flex w-[138px] aspect-[4/5] flex-shrink-0 items-center justify-center rounded-[20px] border-2 border-dashed border-surface bg-white text-2xl text-neutral-400 shadow-[0_2px_14px_rgba(0,0,0,0.06)]"
                   aria-label="добавить акцию"
                 >
                   +

@@ -124,10 +124,10 @@ export default function KimryThermometer() {
           {/* логотип под осью, вплавлен в циферблат */}
           <span
             className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 opacity-65"
-            style={{ left: `${HUB_X * 100}%`, top: '63.5%', mixBlendMode: 'multiply' }}
+            style={{ left: `${HUB_X * 100}%`, top: '61%', mixBlendMode: 'multiply' }}
             aria-hidden
           >
-            <BrandWordmark className="text-[9px] min-[1024px]:text-[12px]" />
+            <BrandWordmark className="text-[7.5px] min-[1024px]:text-[10px]" />
           </span>
 
           {/* стрелка: svg в координатах исходной картинки, крутится вокруг оси */}

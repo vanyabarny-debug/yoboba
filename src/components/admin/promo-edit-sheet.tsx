@@ -3,7 +3,7 @@
 import { createElement, useMemo, useRef, useState } from 'react';
 import type { promo_banner, promo_image_crop } from '@/lib/types';
 import { admin_sheet } from '@/components/admin/admin-sheet';
-import { ImageUploadButton } from '@/components/admin/image-file-picker';
+import { is_promo_video_url } from '@/components/promo-image-with-title';
 import { classify_promo_link, allowed_platform_labels } from '@/lib/promo-link';
 import { PROMO_SIZE_HINT } from '@/lib/promo-format';
 import { get_page_by_slug, type site_page } from '@/lib/site-content-store';
@@ -189,18 +189,17 @@ export default function PromoEditSheet({ promo, categories, on_close, on_save, o
             <CropBox image_url={draft.image_url} crop={crop} on_change={set_crop} />
           )}
 
-          {createElement(ImageUploadButton, {
-            on_pick: (url) => set_draft({ ...draft, image_url: url, image_crop: undefined }),
-            label: draft.image_url ? 'заменить фото' : 'выбрать фото',
-            className: 'w-full',
-          })}
+          <MediaUploadButton
+            on_pick={(url) => set_draft({ ...draft, image_url: url, image_crop: undefined })}
+            label={draft.image_url ? 'заменить фото / GIF / видео' : 'выбрать фото / GIF / видео'}
+          />
         </section>
 
         {/* 2. Текст */}
         <section className="rounded-2xl border border-surface p-3 space-y-2.5">
           <p className="text-xs font-semibold text-neutral-800">2. текст</p>
           <label className="block space-y-1">
-            <span className="text-[11px] text-neutral-500">заголовок под плашкой *</span>
+            <span className="text-[11px] text-neutral-500">заголовок *</span>
             <input
               value={draft.title}
               onChange={(e) => set_draft({ ...draft, title: e.target.value })}
@@ -452,18 +451,34 @@ function CropBox({
         onPointerDown={start_drag}
         className="relative mx-auto w-44 aspect-[4/5] overflow-hidden rounded-2xl bg-neutral-950 cursor-grab active:cursor-grabbing touch-none select-none shadow-sm"
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={image_url}
-          alt=""
-          draggable={false}
-          className="size-full object-cover"
-          style={{
-            objectPosition: `${crop.x}% ${crop.y}%`,
-            transform: crop.scale !== 1 ? `scale(${crop.scale})` : undefined,
-            transformOrigin: `${crop.x}% ${crop.y}%`,
-          }}
-        />
+        {is_promo_video_url(image_url) ? (
+          <video
+            src={image_url}
+            autoPlay
+            muted
+            loop
+            playsInline
+            className="size-full object-cover"
+            style={{
+              objectPosition: `${crop.x}% ${crop.y}%`,
+              transform: crop.scale !== 1 ? `scale(${crop.scale})` : undefined,
+              transformOrigin: `${crop.x}% ${crop.y}%`,
+            }}
+          />
+        ) : (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={image_url}
+            alt=""
+            draggable={false}
+            className="size-full object-cover"
+            style={{
+              objectPosition: `${crop.x}% ${crop.y}%`,
+              transform: crop.scale !== 1 ? `scale(${crop.scale})` : undefined,
+              transformOrigin: `${crop.x}% ${crop.y}%`,
+            }}
+          />
+        )}
         <span className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 rounded-full bg-black/55 px-2 py-0.5 text-[10px] text-white/90">
           тащи фото
         </span>
@@ -491,6 +506,61 @@ function CropBox({
           </button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+function MediaUploadButton({
+  on_pick,
+  label,
+}: {
+  on_pick: (url: string) => void;
+  label: string;
+}) {
+  const [busy, set_busy] = useState(false);
+  const [err, set_err] = useState('');
+
+  async function on_file(file: File | undefined) {
+    if (!file) return;
+    set_busy(true);
+    set_err('');
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch('/api/admin/promo-media', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: form,
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; url?: string; error?: string } | null;
+      if (!res.ok || !json?.url) {
+        throw new Error(json?.error || 'не удалось загрузить файл');
+      }
+      on_pick(json.url);
+    } catch (e) {
+      set_err(e instanceof Error ? e.message : 'ошибка загрузки');
+    } finally {
+      set_busy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-1">
+      <label className="flex w-full cursor-pointer items-center justify-center rounded-xl border border-surface bg-neutral-50 px-3 py-2 text-xs font-semibold text-neutral-800 hover:bg-neutral-100">
+        {busy ? 'загружаю…' : label}
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+          className="hidden"
+          disabled={busy}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            void on_file(f);
+          }}
+        />
+      </label>
+      {err ? <p className="text-[11px] text-red-600">{err}</p> : null}
     </div>
   );
 }
