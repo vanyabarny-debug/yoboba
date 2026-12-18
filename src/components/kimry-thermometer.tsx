@@ -230,7 +230,7 @@ export default function KimryThermometer() {
   return (
     <>
       {/* Мобильная версия: крупный термометр без заливки сразу после новостей */}
-      <div className="page-shell pb-4 pt-1 flex justify-center min-[1024px]:hidden">
+      <div className="px-1 pb-4 pt-1 flex justify-center min-[1024px]:hidden">
         <button
           type="button"
           onClick={() => set_open(true)}
@@ -240,9 +240,9 @@ export default function KimryThermometer() {
               ? 'погода в Кимрах'
               : `в Кимрах ${format_temp(temp)}, морозная скидка ${discount}%`
           }
-          className="group flex flex-col items-center gap-1.5 bg-transparent p-0 transition-transform active:scale-[0.98]"
+          className="group flex w-full flex-col items-center gap-1.5 bg-transparent p-0 transition-transform active:scale-[0.98]"
         >
-          <span className="relative block w-[210px] aspect-square drop-shadow-[0_12px_26px_rgba(20,45,80,0.22)]">
+          <span className="relative block w-[min(calc(100vw-0.5rem),440px)] aspect-square drop-shadow-[0_12px_26px_rgba(20,45,80,0.22)]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/images/weather/thermometer-dial.webp"

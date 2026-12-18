@@ -6,6 +6,7 @@ import NotificationBell from '@/components/notification-bell';
 import ProfileChip from '@/components/profile-chip';
 import spot_rating from '@/components/spot-rating';
 import edit_pencil from '@/components/admin/edit-pencil';
+import FitText from '@/components/fit-text';
 import type { store_spot } from '@/lib/types';
 import {
   get_brand_name,
@@ -80,9 +81,12 @@ export default function SiteHeader({
             onClick={on_city_click}
             className="group min-w-0 flex-1 text-left rounded-pill bg-neutral-300 px-4 py-2.5 hover:bg-neutral-400/90 transition-colors"
           >
-            <p className="text-[15px] leading-snug font-semibold text-neutral-900 line-clamp-2">
-              {address_label}
-            </p>
+            <FitText
+              text={address_label}
+              max={15}
+              min={10}
+              className="font-semibold text-neutral-900"
+            />
           </button>
 
           <div className="flex items-center gap-1.5 flex-shrink-0">

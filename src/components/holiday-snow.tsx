@@ -102,7 +102,7 @@ export default function HolidaySnow() {
   return (
     <div
       ref={layer_ref}
-      className="pointer-events-none fixed inset-0 z-30 overflow-hidden"
+      className="pointer-events-none fixed inset-0 z-30 hidden overflow-hidden min-[1024px]:block"
       aria-hidden
       style={{
         ['--snow-top' as string]: '220px',
