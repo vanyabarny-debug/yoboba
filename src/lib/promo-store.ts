@@ -196,11 +196,19 @@ function merge_with_code_defaults(parsed: promo_store): promo_store {
   );
 
   function merge_one(def: promo_banner, prev: promo_banner): promo_banner {
-    const merged: promo_banner = { ...def, ...prev, image_url: def.image_url };
+    const is_custom_media =
+      Boolean(prev.image_url) &&
+      (prev.image_url.startsWith('/api/promo-media/') || prev.image_url.startsWith('data:'));
+    const merged: promo_banner = {
+      ...def,
+      ...prev,
+      image_url: prev.image_url || def.image_url,
+    };
     if (upgrading) {
       merged.title = def.title;
       merged.title_in_image = def.title_in_image;
       merged.is_active = def.is_active;
+      if (!is_custom_media) merged.image_url = def.image_url;
       if (def.title_layout) merged.title_layout = def.title_layout;
       if (def.image_vignette !== undefined) merged.image_vignette = def.image_vignette;
     }
