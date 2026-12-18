@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import BrandWordmark from '@/components/brand-wordmark';
 
 type weather_data = {
   ok: boolean;
@@ -9,288 +10,203 @@ type weather_data = {
   discount: number;
 };
 
-function clamp(n: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, n));
+/** углы крупных делений на фото циферблата (по часовой от «12 часов»), шкала слегка неравномерная */
+const SCALE: [number, number][] = [
+  [-50, -144.6],
+  [-40, -115.8],
+  [-30, -88.8],
+  [-20, -59.8],
+  [-10, -29.3],
+  [0, -1.4],
+  [10, 26.9],
+  [20, 58.4],
+  [30, 88.8],
+  [40, 117.3],
+  [50, 145],
+];
+
+/** центр оси стрелки и её длина в долях картинки 655×655 */
+const HUB_X = 332.3 / 655;
+const HUB_Y = 351.3 / 655;
+const NEEDLE_LEN = 168 / 655;
+
+function temp_to_angle(temp: number) {
+  const t = Math.min(50, Math.max(-50, temp));
+  for (let i = 1; i < SCALE.length; i++) {
+    const [t1, a1] = SCALE[i];
+    if (t <= t1) {
+      const [t0, a0] = SCALE[i - 1];
+      return a0 + ((t - t0) / (t1 - t0)) * (a1 - a0);
+    }
+  }
+  return SCALE[SCALE.length - 1][1];
 }
 
-function polar(cx: number, cy: number, r: number, deg: number) {
-  const rad = ((deg - 90) * Math.PI) / 180;
-  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+function format_temp(temp: number) {
+  const r = Math.round(temp);
+  return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}°`;
 }
-
-function arc_path(cx: number, cy: number, r: number, start_deg: number, end_deg: number) {
-  const s = polar(cx, cy, r, start_deg);
-  const e = polar(cx, cy, r, end_deg);
-  const large = Math.abs(end_deg - start_deg) > 180 ? 1 : 0;
-  return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
-}
-
-const MAJOR_VALUES = [-50, -40, -30, -20, -10, 0, 10, 20, 30, 40, 50];
-const MINOR_VALUES = Array.from({ length: 51 }, (_, i) => -50 + i * 2).filter(
-  (v) => v % 10 !== 0
-);
 
 export default function KimryThermometer() {
   const [data, set_data] = useState<weather_data | null>(null);
-  const [angle, set_angle] = useState(0);
+  const [open, set_open] = useState(false);
+  // стрелка стартует с нуля и доезжает до реальной температуры
+  const [angle, set_angle] = useState(SCALE[5][1]);
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/weather/kimry')
-      .then((r) => r.json())
-      .then((json: weather_data) => {
-        if (!alive) return;
-        set_data(json);
-        if (typeof json.temp === 'number') {
-          const target = clamp(json.temp, -50, 50) * 2.7;
-          requestAnimationFrame(() => {
-            if (alive) set_angle(target);
-          });
-        }
-      })
-      .catch(() => {
-        if (alive) set_data({ ok: false, city: 'Кимры', temp: null, discount: 0 });
-      });
+    function load() {
+      fetch('/api/weather/kimry')
+        .then((r) => r.json())
+        .then((json: weather_data) => {
+          if (!alive) return;
+          set_data(json);
+          if (typeof json.temp === 'number') {
+            const target = temp_to_angle(json.temp);
+            window.setTimeout(() => alive && set_angle(target), 250);
+          }
+        })
+        .catch(() => {
+          if (alive) set_data({ ok: false, city: 'Кимры', temp: null, discount: 0 });
+        });
+    }
+    load();
+    const id = window.setInterval(load, 10 * 60 * 1000);
     return () => {
       alive = false;
+      window.clearInterval(id);
     };
   }, []);
 
   const temp = data?.temp ?? null;
   const discount = data?.discount ?? 0;
-  const temp_label =
-    temp === null ? '—' : `${temp > 0 ? '+' : ''}${Math.round(temp)}°C`;
 
   return (
-    <section aria-label="морозная скидка по погоде в Кимрах" className="mb-5 sm:mb-7">
-      <div className="page-shell">
-        <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 rounded-card bg-white p-4 sm:p-5 shadow-[0_2px_16px_rgba(0,0,0,0.05)] border border-black/[0.04]">
-          {/* квадратный уличный термометр */}
-          <div className="relative w-[176px] sm:w-[192px] flex-shrink-0 select-none">
-            <svg viewBox="0 0 220 236" className="block w-full h-auto drop-shadow-[0_6px_14px_rgba(15,35,65,0.16)]">
-              <defs>
-                <linearGradient id="thermo-frame" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#e8f1fa" />
-                  <stop offset="50%" stopColor="#cfdbe8" />
-                  <stop offset="100%" stopColor="#9fb3c8" />
-                </linearGradient>
-                <radialGradient id="thermo-dial" cx="50%" cy="44%" r="58%">
-                  <stop offset="0%" stopColor="#ffffff" />
-                  <stop offset="72%" stopColor="#eef3f8" />
-                  <stop offset="100%" stopColor="#d7e3ef" />
-                </radialGradient>
-                <radialGradient id="thermo-frost" cx="50%" cy="50%" r="55%">
-                  <stop offset="65%" stopColor="rgba(255,255,255,0)" />
-                  <stop offset="100%" stopColor="rgba(210,232,255,0.75)" />
-                </radialGradient>
-                <linearGradient id="thermo-needle" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#2a73e8" />
-                  <stop offset="100%" stopColor="#0f3c8a" />
-                </linearGradient>
-              </defs>
+    <div
+      className="fixed z-40 left-[calc(0.75rem+var(--safe-left))] bottom-[calc(5.25rem+var(--safe-bottom))] min-[1024px]:left-6 min-[1024px]:bottom-6"
+      onMouseEnter={() => set_open(true)}
+      onMouseLeave={() => set_open(false)}
+    >
+      <button
+        type="button"
+        onClick={() => set_open((v) => !v)}
+        aria-expanded={open}
+        aria-label={
+          temp === null
+            ? 'погода в Кимрах'
+            : `в Кимрах ${format_temp(temp)}, морозная скидка ${discount}%`
+        }
+        className="group flex flex-col items-center gap-0.5 bg-transparent p-0"
+      >
+        <span className="relative block w-[120px] min-[1024px]:w-[168px] aspect-square drop-shadow-[0_8px_18px_rgba(20,45,80,0.28)] transition-transform duration-200 group-hover:scale-[1.04]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/weather/thermometer-dial.webp"
+            alt=""
+            draggable={false}
+            className="absolute inset-0 size-full select-none"
+          />
 
-              {/* ушко сверху */}
+          {/* скидка посередине над осью */}
+          <span
+            className="absolute z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-[0.45em] py-[0.15em] text-[12px] min-[1024px]:text-[16px] font-black leading-none tabular-nums"
+            style={{
+              left: `${HUB_X * 100}%`,
+              top: '41%',
+              background: discount > 0 ? '#ff6b6b' : 'rgba(255,255,255,0.85)',
+              color: discount > 0 ? '#fff' : '#4a5868',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.18)',
+            }}
+          >
+            {data === null ? '…' : discount > 0 ? `−${discount}%` : '0%'}
+          </span>
+
+          {/* логотип под осью, вплавлен в циферблат */}
+          <span
+            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 opacity-75"
+            style={{ left: `${HUB_X * 100}%`, top: '67%', mixBlendMode: 'multiply' }}
+            aria-hidden
+          >
+            <BrandWordmark className="text-[15px] min-[1024px]:text-[21px]" />
+          </span>
+
+          {/* стрелка: svg в координатах исходной картинки, крутится вокруг оси */}
+          <svg viewBox="0 0 655 655" className="absolute inset-0 size-full overflow-visible" aria-hidden>
+            <defs>
+              <linearGradient id="kimry-needle" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#1d5fd0" />
+                <stop offset="55%" stopColor="#2f7bf0" />
+                <stop offset="100%" stopColor="#0f3f99" />
+              </linearGradient>
+              <radialGradient id="kimry-hub" cx="38%" cy="34%" r="70%">
+                <stop offset="0%" stopColor="#6ea4ff" />
+                <stop offset="55%" stopColor="#1f58c4" />
+                <stop offset="100%" stopColor="#0c2f78" />
+              </radialGradient>
+              <filter id="kimry-shadow" x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur stdDeviation="5" />
+              </filter>
+            </defs>
+            <g
+              style={{
+                transform: `rotate(${angle}deg)`,
+                transformOrigin: `${HUB_X * 655}px ${HUB_Y * 655}px`,
+                transition: 'transform 1.6s cubic-bezier(0.34, 1.45, 0.5, 1)',
+              }}
+            >
+              <g transform="translate(-6 9)" opacity="0.32" filter="url(#kimry-shadow)">
+                <path
+                  d={`M ${HUB_X * 655} ${HUB_Y * 655 - NEEDLE_LEN * 655} L ${HUB_X * 655 + 9} ${HUB_Y * 655} L ${HUB_X * 655} ${HUB_Y * 655 + 22} L ${HUB_X * 655 - 9} ${HUB_Y * 655} Z`}
+                  fill="#0b1d3a"
+                />
+              </g>
               <path
-                d="M 94 20 Q 110 -2 126 20 Z"
-                fill="#cdd6e0"
-                stroke="#9aa8b8"
+                d={`M ${HUB_X * 655} ${HUB_Y * 655 - NEEDLE_LEN * 655} L ${HUB_X * 655 + 9} ${HUB_Y * 655} L ${HUB_X * 655} ${HUB_Y * 655 + 22} L ${HUB_X * 655 - 9} ${HUB_Y * 655} Z`}
+                fill="url(#kimry-needle)"
+                stroke="#0a2a66"
                 strokeWidth="1.5"
               />
-              <circle cx="110" cy="12" r="4" fill="#f4f5f6" stroke="#9aa8b8" strokeWidth="1" />
+            </g>
+            <circle cx={HUB_X * 655 - 4} cy={HUB_Y * 655 + 6} r="22" fill="#0b1d3a" opacity="0.25" filter="url(#kimry-shadow)" />
+            <circle cx={HUB_X * 655} cy={HUB_Y * 655} r="20" fill="url(#kimry-hub)" stroke="#0a2a66" strokeWidth="1.5" />
+            <ellipse cx={HUB_X * 655 - 6} cy={HUB_Y * 655 - 7} rx="7" ry="4.5" fill="#fff" opacity="0.45" />
+          </svg>
+        </span>
+        <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] min-[1024px]:text-[13px] font-bold text-neutral-700 shadow-sm backdrop-blur">
+          погода в кимрах
+        </span>
+      </button>
 
-              {/* корпус */}
-              <rect
-                x="14"
-                y="20"
-                width="192"
-                height="198"
-                rx="22"
-                fill="url(#thermo-frame)"
-                stroke="#ffffff"
-                strokeWidth="2.5"
-              />
-              {/* циферблат */}
-              <rect
-                x="23"
-                y="29"
-                width="174"
-                height="180"
-                rx="15"
-                fill="url(#thermo-dial)"
-                stroke="#b7c6d6"
-                strokeWidth="1.5"
-              />
-              {/* иней по краям */}
-              <rect
-                x="23"
-                y="29"
-                width="174"
-                height="180"
-                rx="15"
-                fill="url(#thermo-frost)"
-              />
-
-              {/* синяя и красная дуги шкалы */}
-              <path
-                d={arc_path(110, 124, 68, -135, 0)}
-                fill="none"
-                stroke="#2c7be5"
-                strokeWidth="7"
-                strokeLinecap="butt"
-              />
-              <path
-                d={arc_path(110, 124, 68, 0, 135)}
-                fill="none"
-                stroke="#e04f4f"
-                strokeWidth="7"
-                strokeLinecap="butt"
-              />
-
-              {/* мелкие деления */}
-              {MINOR_VALUES.map((v) => {
-                const deg = v * 2.7;
-                const p1 = polar(110, 124, 72, deg);
-                const p2 = polar(110, 124, 78, deg);
-                return (
-                  <line
-                    key={v}
-                    x1={p1.x}
-                    y1={p1.y}
-                    x2={p2.x}
-                    y2={p2.y}
-                    stroke="#2a3441"
-                    strokeWidth="1.2"
-                  />
-                );
-              })}
-
-              {/* крупные деления и подписи */}
-              {MAJOR_VALUES.map((v) => {
-                const deg = v * 2.7;
-                const p1 = polar(110, 124, 63, deg);
-                const p2 = polar(110, 124, 80, deg);
-                const t = polar(110, 124, 51, deg);
-                return (
-                  <g key={v}>
-                    <line
-                      x1={p1.x}
-                      y1={p1.y}
-                      x2={p2.x}
-                      y2={p2.y}
-                      stroke="#151d26"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                    />
-                    <text
-                      x={t.x}
-                      y={t.y}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fontSize="11.5"
-                      fontWeight="800"
-                      fill="#18202a"
-                    >
-                      {v}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* °C снизу */}
-              <text
-                x="110"
-                y="194"
-                textAnchor="middle"
-                fontSize="15"
-                fontWeight="800"
-                fill="#1c2530"
-              >
-                °C
-              </text>
-
-              {/* скидка посередке над стрелочкой */}
-              <g>
-                <rect
-                  x="76"
-                  y="92"
-                  width="68"
-                  height="22"
-                  rx="11"
-                  fill={discount > 0 ? '#ff6b6b' : '#e8edf3'}
-                />
-                <text
-                  x="110"
-                  y="103.5"
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fontSize="12.5"
-                  fontWeight="900"
-                  fill={discount > 0 ? '#ffffff' : '#536273'}
-                >
-                  {data ? (discount > 0 ? `−${discount}%` : '0%') : '…'}
-                </text>
-              </g>
-
-              {/* логотип yomoyo чуть ниже центра стрелочки с эффектом overlay */}
-              <text
-                x="110"
-                y="156"
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontSize="18"
-                fontWeight="800"
-                letterSpacing="-0.03em"
-                fill="#1d3557"
-                opacity="0.55"
-                style={{ mixBlendMode: 'overlay', fontFamily: 'var(--font-heading, sans-serif)' }}
-              >
-                yomoyo
-              </text>
-
-              {/* вращающаяся стрелка */}
-              <g
-                style={{
-                  transform: `rotate(${angle}deg)`,
-                  transformOrigin: '110px 124px',
-                  transition: 'transform 950ms cubic-bezier(0.22, 1, 0.36, 1)',
-                }}
-              >
-                <polygon
-                  points="110,60 114.5,124 110,136 105.5,124"
-                  fill="url(#thermo-needle)"
-                  stroke="#0b285c"
-                  strokeWidth="0.9"
-                />
-                <circle cx="110" cy="124" r="7.5" fill="#174ea6" stroke="#8ab4f8" strokeWidth="1.5" />
-                <circle cx="110" cy="124" r="2.5" fill="#dbeafe" />
-              </g>
-            </svg>
-          </div>
-
-          {/* пояснение справа */}
-          <div className="flex-1 text-center sm:text-left">
-            <p className="text-xs font-bold uppercase tracking-wider text-neutral-400">
-              погода в кимрах · морозная скидка
-            </p>
-            <h3 className="mt-1 text-xl sm:text-2xl font-extrabold tracking-tight text-neutral-900">
-              {data === null ? (
-                <span className="skeleton inline-block h-7 w-48 rounded-lg align-middle" />
-              ) : discount > 0 ? (
-                <>
-                  сейчас {temp_label} — скидка{' '}
-                  <span className="text-accent">{discount}%</span>
-                </>
+      {open ? (
+        <div className="absolute left-0 bottom-full mb-2 w-[240px] rounded-2xl bg-white p-3.5 text-left shadow-[0_10px_30px_rgba(0,0,0,0.16)] border border-black/[0.05] animate-in fade-in zoom-in-95 duration-150">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
+            морозная скидка
+          </p>
+          <p className="mt-1 text-lg font-extrabold leading-tight text-neutral-900">
+            {temp === null ? (
+              data === null ? (
+                <span className="skeleton inline-block h-5 w-32 rounded-md align-middle" />
               ) : (
-                <>сейчас в кимрах {temp_label}</>
-              )}
-            </h3>
-            <p className="mt-1.5 text-sm text-neutral-600 leading-relaxed">
-              до −30°C каждый градус мороза даёт 1% скидки, а ниже −30°C — сразу{' '}
-              <span className="font-bold text-neutral-900">50%</span>.
-            </p>
-          </div>
+                'погода недоступна'
+              )
+            ) : (
+              <>
+                в кимрах {format_temp(temp)}
+                {discount > 0 ? (
+                  <>
+                    {' '}— скидка <span className="text-accent">{discount}%</span>
+                  </>
+                ) : null}
+              </>
+            )}
+          </p>
+          <p className="mt-1.5 text-xs leading-relaxed text-neutral-600">
+            каждый градус мороза — 1% скидки, до −30°. ниже −30° — сразу{' '}
+            <b className="text-neutral-900">50%</b>.
+          </p>
+          <p className="mt-1.5 text-[11px] text-neutral-400">обновляется каждые 10 минут</p>
         </div>
-      </div>
-    </section>
+      ) : null}
+    </div>
   );
 }

@@ -1682,7 +1682,7 @@ export default function HomeClient({
           on_promo_click: handle_promo_click,
         })}
 
-      {active_category === null && createElement(KimryThermometer)}
+      {!is_admin_edit && createElement(KimryThermometer)}
 
       {!is_admin_edit && holiday_offer_live() ? (
         <div className="page-shell pb-3 min-[1024px]:hidden">

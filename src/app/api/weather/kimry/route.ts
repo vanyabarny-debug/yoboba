@@ -1,15 +1,8 @@
 import { NextResponse } from 'next/server';
+import { frost_discount } from '@/lib/frost-discount';
 
 const KIMRY_LAT = 56.8736;
 const KIMRY_LON = 37.3554;
-
-/** морозная скидка: до -30°C — 1 градус = 1%, ниже -30°C — 50% */
-export function frost_discount(temp_c: number): number {
-  const rounded = Math.round(temp_c);
-  if (rounded >= 0) return 0;
-  if (rounded < -30) return 50;
-  return Math.abs(rounded);
-}
 
 export async function GET() {
   try {
