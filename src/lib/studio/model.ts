@@ -77,16 +77,9 @@ export const FORMATS: studio_format[] = [
   { id: 'banner-poster', group: 'баннер', label: 'постер', w: 1080, h: 1350 },
 ];
 
-export const FORMAT_GROUPS = [
-  { id: 'promo', label: 'промо', format: 'promo' },
-  { id: 'combo', label: 'комбо', format: 'combo' },
-  { id: 'booklet', label: 'буклет', format: 'booklet' },
-  { id: 'poster', label: 'постер', format: 'poster' },
-  { id: 'flyer', label: 'флаер', format: 'flyer' },
-  { id: 'card', label: 'карточка', format: 'card' },
+export const FORMAT_GROUPS: { id: string; label: string; format: string }[] = [
   { id: 'menu', label: 'меню', format: 'menu' },
-  { id: 'banner', label: 'баннер', format: 'banner-story' },
-] as const;
+];
 
 const BLIN = '/admin/designer/assets/blin-DVI69KYa.png';
 const TARO = '/admin/designer/assets/taro-BdmOiRJ7.png';
@@ -99,7 +92,8 @@ export function uid() {
 }
 
 export function format_by_id(id: string | null | undefined): studio_format {
-  return FORMATS.find((item) => item.id === id) ?? FORMATS[0];
+  const found = FORMATS.find((item) => item.id === id);
+  return found && found.group === 'меню' ? found : FORMATS.find((item) => item.id === 'menu')!;
 }
 
 export function storage_key(format_id: string) {
