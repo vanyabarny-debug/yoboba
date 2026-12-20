@@ -5243,6 +5243,8 @@ type order_walk = {
   preps: Map<string, number>;
   /** расход каждой строки заказа по техкарте, до урезания */
   lines: Map<string, number>[];
+  /** комбо: расход каждого напитка внутри строки */
+  parts: { name: string; need: Map<string, number> }[][];
   /** урезанное по факту: materialId → по техкарте / положили */
   cut: Map<string, { recipe: number; actual: number }>;
 };
@@ -5251,11 +5253,13 @@ function walk_order_items(state: finance_state, items: order_stock_item[], menu:
   const out = new Map<string, number>();
   const preps = new Map<string, number>();
   const lines: Map<string, number>[] = [];
+  const parts: { name: string; need: Map<string, number> }[][] = [];
   const cut = new Map<string, { recipe: number; actual: number }>();
   const menu_by_id = new Map(menu.map((m) => [m.id, m]));
   const card_by_menu = new Map(state.techCards.filter((c) => c.menu_item_id).map((c) => [c.menu_item_id as string, c]));
   for (const line of items) {
     const line_raw = new Map<string, number>();
+    const line_parts: { name: string; need: Map<string, number> }[] = [];
     // комбо раскладываем на выбранные напитки — себестоимость и остатки по ним
     for (const item of expand_items_for_stock([line], menu)) {
       const card = card_by_menu.get(item.menu_id);
@@ -5266,9 +5270,13 @@ function walk_order_items(state: finance_state, items: order_stock_item[], menu:
         price: item.price,
         menu_item: menu_by_id.get(item.menu_id),
       });
-      add_recipe(line_raw, effective_card_size(card, key, state.materials), item.quantity, state.prepRecipes ?? [], preps);
+      const item_raw = new Map<string, number>();
+      add_recipe(item_raw, effective_card_size(card, key, state.materials), item.quantity, state.prepRecipes ?? [], preps);
+      for (const [id, q] of item_raw) line_raw.set(id, (line_raw.get(id) ?? 0) + q);
+      if (line.combo_components?.length) line_parts.push({ name: item.name, need: item_raw });
     }
     lines.push(new Map(line_raw));
+    parts.push(line_parts);
     for (const [id, grams] of Object.entries(line.prep_grams ?? {})) {
       const recipe = line_raw.get(id) ?? 0;
       if (!(recipe > 0) || !Number.isFinite(grams)) continue;
@@ -5279,7 +5287,7 @@ function walk_order_items(state: finance_state, items: order_stock_item[], menu:
     }
     for (const [id, q] of line_raw) out.set(id, (out.get(id) ?? 0) + q);
   }
-  return { raw: out, preps, lines, cut };
+  return { raw: out, preps, lines, parts, cut };
 }
 
 export type stock_shortage = {
@@ -5289,8 +5297,8 @@ export type stock_shortage = {
   have: number;
   /** кастрюля/чайник, если нехватка по prep-станции */
   stationId?: string | null;
-  /** сколько этого сырья просит каждая строка заказа по техкарте */
-  lines?: { index: number; need: number }[];
+  /** сколько этого сырья просит каждая строка заказа по техкарте; у комбо — по стаканам в parts */
+  lines?: { index: number; need: number; parts?: { name: string; need: number }[] }[];
 };
 
 export function prep_guard_material_ids(state: finance_state): Set<string> {
@@ -5334,7 +5342,16 @@ export function order_stock_shortages(
         need: qty,
         have: Math.max(0, on_hand),
         lines: walk.lines
-          .map((line, index) => ({ index, need: Math.round((line.get(materialId) ?? 0) * 10) / 10 }))
+          .map((line, index) => {
+            const cups = (walk.parts[index] ?? [])
+              .map((p) => ({ name: p.name, need: Math.round((p.need.get(materialId) ?? 0) * 10) / 10 }))
+              .filter((p) => p.need > 0);
+            return {
+              index,
+              need: Math.round((line.get(materialId) ?? 0) * 10) / 10,
+              ...(cups.length > 1 ? { parts: cups } : {}),
+            };
+          })
           .filter((row) => row.need > 0),
       });
     }

@@ -96,32 +96,39 @@ type stock_shortage_hint = {
   need: number;
   have: number;
   stationId: string | null;
-  /** сколько просит каждая строка корзины по техкарте */
-  lines?: { index: number; need: number }[];
+  /** сколько просит каждая строка корзины по техкарте; у комбо — по стаканам */
+  lines?: { index: number; need: number; parts?: { name: string; need: number }[] }[];
 };
 
-/** в чане меньше техкарты — граммы по факту на строку: `${materialId}:${index}` → г */
+/** в чане меньше техкарты — граммы по факту: `${materialId}:${index}` или `${materialId}:${index}:${стакан}` → г */
 type prep_fact = {
   station: string;
   rows: stock_shortage_hint[];
   grams: Record<string, string>;
 };
 
-function fact_key(material_id: string, index: number) {
-  return `${material_id}:${index}`;
+type fact_cell = { key: string; index: number; need: number; cup?: string };
+
+/** поля ввода: обычная строка — одно, комбо — по одному на стакан */
+function fact_cells(row: stock_shortage_hint): fact_cell[] {
+  return (row.lines ?? []).flatMap((l) =>
+    l.parts?.length
+      ? l.parts.map((p, i) => ({ key: `${row.materialId}:${l.index}:${i}`, index: l.index, need: p.need, cup: p.name }))
+      : [{ key: `${row.materialId}:${l.index}`, index: l.index, need: l.need }]
+  );
 }
 
-/** остаток чана делим пропорционально техкарте, не больше нормы строки */
+/** остаток чана делим пропорционально техкарте, не больше нормы стакана */
 function split_prep_grams(rows: stock_shortage_hint[]) {
   const out: Record<string, string> = {};
   for (const row of rows) {
-    const lines = row.lines ?? [];
-    const total = lines.reduce((s, l) => s + l.need, 0);
+    const cells = fact_cells(row);
+    const total = cells.reduce((s, c) => s + c.need, 0);
     let left = Math.max(0, Math.floor(row.have));
-    lines.forEach((l, i) => {
-      const share = i === lines.length - 1 ? left : Math.floor((row.have * l.need) / (total || 1));
-      const grams = Math.max(0, Math.min(Math.floor(l.need), share, left));
-      out[fact_key(row.materialId, l.index)] = String(grams);
+    cells.forEach((c, i) => {
+      const share = i === cells.length - 1 ? left : Math.floor((row.have * c.need) / (total || 1));
+      const grams = Math.max(0, Math.min(Math.floor(c.need), share, left));
+      out[c.key] = String(grams);
       left -= grams;
     });
   }
@@ -129,7 +136,7 @@ function split_prep_grams(rows: stock_shortage_hint[]) {
 }
 
 function fact_total(fact: prep_fact, row: stock_shortage_hint) {
-  return (row.lines ?? []).reduce((s, l) => s + (Number(fact.grams[fact_key(row.materialId, l.index)]) || 0), 0);
+  return fact_cells(row).reduce((s, c) => s + (Number(fact.grams[c.key]) || 0), 0);
 }
 
 type props = {
@@ -1082,9 +1089,10 @@ export default function PosPanel({
     if (!prep_fact) return;
     const prep: Record<number, Record<string, number>> = {};
     for (const row of prep_fact.rows) {
-      for (const l of row.lines ?? []) {
-        const grams = Math.max(0, Math.min(l.need, Number(prep_fact.grams[fact_key(row.materialId, l.index)]) || 0));
-        prep[l.index] = { ...prep[l.index], [row.materialId]: grams };
+      for (const c of fact_cells(row)) {
+        const grams = Math.max(0, Math.min(c.need, Number(prep_fact.grams[c.key]) || 0));
+        const prev = prep[c.index]?.[row.materialId] ?? 0;
+        prep[c.index] = { ...prep[c.index], [row.materialId]: prev + grams };
       }
     }
     set_prep_fact(null);
@@ -1118,14 +1126,22 @@ export default function PosPanel({
                   </span>
                 </div>
                 <ul className="mt-2 space-y-1.5">
-                  {(row.lines ?? []).map((l) => {
-                    const key = fact_key(row.materialId, l.index);
-                    const line = cart[l.index];
+                  {fact_cells(row).map((c, i, all) => {
+                    const key = c.key;
+                    const line = cart[c.index];
+                    const combo_head = c.cup != null && all[i - 1]?.index !== c.index;
                     return (
-                      <li key={key} className="flex items-center gap-2">
-                        <span className="min-w-0 flex-1 truncate text-sm text-neutral-700">
-                          {line ? line_label(line) : 'позиция'}
-                          {line && line.quantity > 1 ? ` ×${line.quantity}` : ''}
+                      <li key={key} className="flex flex-col gap-1.5">
+                        {combo_head ? (
+                          <span className="truncate text-xs font-semibold text-neutral-500">
+                            {line ? line_label(line) : 'комбо'}
+                            {line && line.quantity > 1 ? ` ×${line.quantity}` : ''}
+                          </span>
+                        ) : null}
+                      <div className="flex items-center gap-2">
+                        <span className={`min-w-0 flex-1 truncate text-sm text-neutral-700 ${c.cup != null ? 'pl-3' : ''}`}>
+                          {c.cup != null ? c.cup : line ? line_label(line) : 'позиция'}
+                          {c.cup == null && line && line.quantity > 1 ? ` ×${line.quantity}` : ''}
                         </span>
                         <input
                           value={prep_fact.grams[key] ?? ''}
@@ -1137,7 +1153,8 @@ export default function PosPanel({
                           inputMode="numeric"
                           className="w-16 rounded-xl bg-neutral-100 px-2 py-2 text-right text-base font-semibold tabular-nums outline-none focus:ring-2 focus:ring-neutral-900/10"
                         />
-                        <span className="w-14 text-xs tabular-nums text-neutral-400">/ {Math.round(l.need)} г</span>
+                        <span className="w-14 text-xs tabular-nums text-neutral-400">/ {Math.round(c.need)} г</span>
+                      </div>
                       </li>
                     );
                   })}
