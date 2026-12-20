@@ -17,6 +17,7 @@ type line = {
   combo_picks?: string[];
   combo_components?: order_item['combo_components'];
   prep_grams?: order_item['prep_grams'];
+  cheese_cap?: number;
   /** цена по меню для выбранного объёма (для подсказки скидки) */
   catalog_price: number;
 };
@@ -48,6 +49,7 @@ export default function OrderReviseSheet({ order, busy, error, on_close, on_save
       ...(item.combo_picks?.length ? { combo_picks: item.combo_picks } : {}),
       ...(item.combo_components?.length ? { combo_components: item.combo_components } : {}),
       ...(item.prep_grams ? { prep_grams: item.prep_grams } : {}),
+      ...(item.cheese_cap ? { cheese_cap: item.cheese_cap } : {}),
       catalog_price: Math.max(0, Math.round(item.price)),
     }))
   );
@@ -134,6 +136,7 @@ export default function OrderReviseSheet({ order, busy, error, on_close, on_save
       ...(line.combo_picks?.length ? { combo_picks: line.combo_picks } : {}),
       ...(line.combo_components?.length ? { combo_components: line.combo_components } : {}),
       ...(line.prep_grams ? { prep_grams: line.prep_grams } : {}),
+      ...(line.cheese_cap ? { cheese_cap: line.cheese_cap } : {}),
     }));
     on_save(items);
   }

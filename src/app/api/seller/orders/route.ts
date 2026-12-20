@@ -13,6 +13,7 @@ import { create_service_client } from '@/lib/supabase/service';
 import { clear_order_prep } from '@/lib/seller-prep-server';
 import type { order, order_item } from '@/lib/types';
 import { parse_prep_grams } from '@/lib/prep-grams';
+import { parse_cheese_cap } from '@/lib/cheese-cap';
 import { student_line_price } from '@/lib/student-discount';
 import { discounted_unit, parse_discount } from '@/lib/pos-pricing';
 import {
@@ -585,6 +586,7 @@ export async function POST(request: Request) {
         volume: normalized.volume,
         category: m?.category,
         prep_grams: parse_prep_grams(row.prep_grams),
+        cheese_cap: parse_cheese_cap(row.cheese_cap),
         ...combo,
       };
     });
@@ -639,6 +641,7 @@ export async function POST(request: Request) {
       ...(c.combo_picks?.length ? { combo_picks: c.combo_picks } : {}),
       ...(c.combo_components?.length ? { combo_components: c.combo_components } : {}),
       ...(c.prep_grams ? { prep_grams: c.prep_grams } : {}),
+      ...(c.cheese_cap ? { cheese_cap: c.cheese_cap } : {}),
       kind: staff ? ('staff' as const) : ('sale' as const),
       };
     });

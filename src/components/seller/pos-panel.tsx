@@ -19,7 +19,12 @@ import { parse_pickup_code_input } from '@/lib/pickup-code';
 import { read_json_response } from '@/lib/read-json-response';
 import { category_tile_meta_pos } from '@/lib/category-icons';
 import { holiday_list_price } from '@/lib/holiday-offer';
-import { configured_unit_price, first_volume_id, resolve_volume_id } from '@/lib/product-details';
+import {
+  configured_unit_price,
+  first_volume_id,
+  get_topping_portion_price_value,
+  resolve_volume_id,
+} from '@/lib/product-details';
 import { tile_grid, board_tile_grid } from '@/lib/seller-tile-grid';
 import { calc_order_bonus, FREE_DRINK_BONUS_THRESHOLD } from '@/lib/cart-summary';
 import { gift_items_label } from '@/lib/gifts';
@@ -171,6 +176,7 @@ function line_label(line: cart_line) {
   if (line.combo_picks?.length) bits.push(format_combo_picks(line.combo_picks));
   if (line.volume && !String(line.name).includes(line.volume)) bits.push(`${line.volume} мл`);
   if (line.topping && line.topping > 0) bits.push(`топ. ×${line.topping}`);
+  if (line.cheese_cap && line.cheese_cap > 0) bits.push(`шапка ×${line.cheese_cap}`);
   return bits.join(' · ');
 }
 
@@ -658,6 +664,7 @@ export default function PosPanel({
     options?: {
       volume?: string;
       topping: number;
+      cheese_cap?: number;
       temp?: 'cold' | 'hot';
       combo_picks?: string[];
       combo_components?: order_combo_component[];
@@ -665,15 +672,17 @@ export default function PosPanel({
   ): cart_line {
     const volume = resolve_volume_id(item, options?.volume);
     const topping = options?.topping ?? 0;
+    const cheese_cap = is_combo_item(item) ? 0 : Math.max(0, options?.cheese_cap ?? 0);
     const temp = options?.temp;
     const unit = is_combo_item(item)
       ? Math.max(0, Math.round(item.price))
-      : configured_unit_price(item, volume, topping);
+      : configured_unit_price(item, volume, topping) + cheese_cap * get_topping_portion_price_value();
     // объём/температура/топпинг — отдельные поля; в name не вшиваем, иначе 500/650 = «разные напитки»
     const name_bits = [item.name];
     if (temp === 'cold') name_bits.push('холодный');
     if (temp === 'hot') name_bits.push('горячий');
     if (topping > 0) name_bits.push(`+топ.${topping}`);
+    if (cheese_cap > 0) name_bits.push(cheese_cap > 1 ? `+шапка ×${cheese_cap}` : '+шапка');
     return {
       menu_id: item.id,
       name: name_bits.join(' '),
@@ -681,6 +690,7 @@ export default function PosPanel({
       quantity: qty,
       volume: is_combo_item(item) ? undefined : volume,
       topping: is_combo_item(item) ? 0 : topping,
+      ...(cheese_cap ? { cheese_cap } : {}),
       ...(temp && !is_combo_item(item) ? { temp } : {}),
       ...(options?.combo_picks?.length ? { combo_picks: options.combo_picks } : {}),
       ...(options?.combo_components?.length ? { combo_components: options.combo_components } : {}),
@@ -693,6 +703,7 @@ export default function PosPanel({
     options?: {
       volume?: string;
       topping: number;
+      cheese_cap?: number;
       temp?: 'cold' | 'hot';
       combo_picks?: string[];
       combo_components?: order_combo_component[];
@@ -731,6 +742,7 @@ export default function PosPanel({
         r.menu_id === line.menu_id &&
         (r.volume ?? '') === (line.volume ?? '') &&
         (r.topping ?? 0) === (line.topping ?? 0) &&
+        (r.cheese_cap ?? 0) === (line.cheese_cap ?? 0) &&
         combo_key(r) === combo_key(line);
       const idx = prev.findIndex(key_match);
       if (idx >= 0) {
@@ -948,12 +960,13 @@ export default function PosPanel({
         headers: { 'content-type': 'application/json' },
         credentials: 'same-origin',
         body: JSON.stringify({
-          items: cart.map(({ menu_id, name, price, quantity, volume, combo_picks, combo_components }, index) => ({
+          items: cart.map(({ menu_id, name, price, quantity, volume, cheese_cap, combo_picks, combo_components }, index) => ({
             menu_id,
             name,
             price,
             quantity,
             volume,
+            ...(cheese_cap ? { cheese_cap } : {}),
             ...(combo_picks?.length ? { combo_picks } : {}),
             ...(combo_components?.length ? { combo_components } : {}),
             ...(prep?.[index] ? { prep_grams: prep[index] } : {}),
@@ -1778,6 +1791,7 @@ export default function PosPanel({
           ? {
               volume: editing_line.volume ?? first_volume_id(selected),
               topping: editing_line.topping ?? 0,
+              cheese_cap: editing_line.cheese_cap ?? 0,
               qty: editing_line.quantity,
             }
           : replace_index != null && cart[replace_index]

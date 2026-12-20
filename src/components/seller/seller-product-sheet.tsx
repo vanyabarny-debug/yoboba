@@ -11,6 +11,7 @@ import {
   get_nutrition,
   get_topping_name,
   get_item_topping_portion_price,
+  get_topping_portion_price_value,
   resolve_volume_id,
 } from '@/lib/product-details';
 import {
@@ -31,14 +32,14 @@ type props = {
   /** баланс бобаллов гостя, если уже найден по телефону */
   customer_bonus?: number | null;
   /** стартовые опции при правке позиции из корзины */
-  initial?: { volume?: string; topping?: number; qty?: number; temp?: drink_temp } | null;
+  initial?: { volume?: string; topping?: number; cheese_cap?: number; qty?: number; temp?: drink_temp } | null;
   /** режим: обычное добавление / правка / выбор замены */
   mode?: 'add' | 'edit' | 'replace';
   on_close: () => void;
   on_add: (
     item: menu_item,
     qty: number,
-    options?: { volume?: string; topping: number; temp?: drink_temp }
+    options?: { volume?: string; topping: number; cheese_cap?: number; temp?: drink_temp }
   ) => void;
   /** начать выбор другого блюда вместо текущего */
   on_start_replace?: () => void;
@@ -60,6 +61,7 @@ export default function SellerProductSheet({
   const [qty, set_qty] = useState(1);
   const [volume, set_volume] = useState('500');
   const [topping, set_topping] = useState(0);
+  const [cheese_cap, set_cheese_cap] = useState(0);
   const [temp, set_temp] = useState<drink_temp | undefined>(undefined);
   const [details_open, set_details_open] = useState(false);
   const [recs, set_recs] = useState<menu_item[]>([]);
@@ -70,6 +72,7 @@ export default function SellerProductSheet({
     qty: initial?.qty,
     volume: initial?.volume,
     topping: initial?.topping,
+    cheese_cap: initial?.cheese_cap,
     temp: initial?.temp,
   };
   const [sheet_for, set_sheet_for] = useState<typeof sheet_src | null>(null);
@@ -80,6 +83,7 @@ export default function SellerProductSheet({
     sheet_for.qty !== sheet_src.qty ||
     sheet_for.volume !== sheet_src.volume ||
     sheet_for.topping !== sheet_src.topping ||
+    sheet_for.cheese_cap !== sheet_src.cheese_cap ||
     sheet_for.temp !== sheet_src.temp
   ) {
     set_sheet_for(sheet_src);
@@ -88,6 +92,7 @@ export default function SellerProductSheet({
       set_qty(Math.max(1, initial?.qty ?? 1));
       set_volume(resolve_volume_id(item, initial?.volume) ?? first_volume_id(item));
       set_topping(Math.max(0, initial?.topping ?? 0));
+      set_cheese_cap(Math.max(0, initial?.cheese_cap ?? 0));
       const temps = drink_temps(item);
       set_temp(initial?.temp && temps.includes(initial.temp) ? initial.temp : temps[0]);
       set_details_open(false);
@@ -136,8 +141,12 @@ export default function SellerProductSheet({
   const volume_ml = volume_options.find((v) => String(v.ml) === volume)?.ml ?? volume_options[0]?.ml ?? 500;
   const topping_max = Math.max(4, Math.round(volume_ml / 60));
   const topping_used = show_toppings ? topping : 0;
+  const cheese_cap_used = show_toppings ? cheese_cap : 0;
   const volume_used = show_volumes ? volume : undefined;
-  const unit = active ? configured_unit_price(active, volume_used, topping_used) : 0;
+  const cheese_cap_price = get_topping_portion_price_value();
+  const unit = active
+    ? configured_unit_price(active, volume_used, topping_used) + cheese_cap_used * cheese_cap_price
+    : 0;
   const line_total = unit * qty;
   const bonus_earn = active
     ? calc_order_bonus([{ id: active.id, category: active.category, quantity: qty }])
@@ -154,7 +163,12 @@ export default function SellerProductSheet({
   if (!open || !active) return null;
 
   function add_current() {
-    on_add(active!, qty, { volume: volume_used, topping: topping_used, ...(temp ? { temp } : {}) });
+    on_add(active!, qty, {
+      volume: volume_used,
+      topping: topping_used,
+      ...(cheese_cap_used ? { cheese_cap: cheese_cap_used } : {}),
+      ...(temp ? { temp } : {}),
+    });
     on_close();
   }
 
@@ -169,6 +183,7 @@ export default function SellerProductSheet({
     set_qty(1);
     set_volume(first_volume_id(rec));
     set_topping(0);
+    set_cheese_cap(0);
     set_temp(next_temp);
     set_details_open(false);
   }
@@ -283,6 +298,31 @@ export default function SellerProductSheet({
               <button
                 type="button"
                 onClick={() => set_topping((t) => Math.min(topping_max, t + 1))}
+                className="h-8 w-8 rounded-full text-lg"
+              >
+                +
+              </button>
+            </div>
+          </div>
+          )}
+
+          {show_toppings && (
+          <div className="flex shrink-0 items-center justify-between gap-3">
+            <p className="text-sm text-neutral-700">
+              сырная шапка <span className="font-mono font-semibold">+{cheese_cap_price} ₽</span>
+            </p>
+            <div className="flex items-center gap-1 rounded-full bg-white border border-neutral-200 p-1">
+              <button
+                type="button"
+                onClick={() => set_cheese_cap((c) => Math.max(0, c - 1))}
+                className="h-8 w-8 rounded-full text-lg"
+              >
+                −
+              </button>
+              <span className="w-6 text-center text-sm font-semibold tabular-nums">{cheese_cap}</span>
+              <button
+                type="button"
+                onClick={() => set_cheese_cap((c) => Math.min(2, c + 1))}
                 className="h-8 w-8 rounded-full text-lg"
               >
                 +

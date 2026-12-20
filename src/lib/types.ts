@@ -229,6 +229,8 @@ export type order_item = {
   combo_components?: order_combo_component[];
   /** положено по факту на всю строку, г (materialId → г) — когда в чане не хватило */
   prep_grams?: Record<string, number>;
+  /** доп сырных шапок на один стакан */
+  cheese_cap?: number;
 };
 
 export type gift_status =

@@ -5,6 +5,7 @@
  */
 import type { menu_item, seller_schedule } from '@/lib/types';
 import { expand_items_for_stock } from '@/lib/combo';
+import { CHEESE_CAP_G, CHEESE_CAP_MILK_G, CHEESE_CAP_MILK_ID, find_cheese_cap_prep } from '@/lib/cheese-cap';
 import { seller_month_pay } from '@/lib/staff-schedule';
 import { get_item_volumes } from '@/lib/product-details';
 
@@ -523,6 +524,8 @@ export type order_stock_item = {
   }[];
   /** положено по факту на всю строку, г — меньше техкарты, когда в чане не хватило */
   prep_grams?: Record<string, number>;
+  /** доп сырных шапок на один стакан */
+  cheese_cap?: number;
 };
 
 export type stock_guard_settings = {
@@ -5272,6 +5275,15 @@ function walk_order_items(state: finance_state, items: order_stock_item[], menu:
       });
       const item_raw = new Map<string, number>();
       add_recipe(item_raw, effective_card_size(card, key, state.materials), item.quantity, state.prepRecipes ?? [], preps);
+      const caps = line.combo_components?.length ? 0 : Math.max(0, Math.round(line.cheese_cap ?? 0));
+      const cap_prep = caps ? find_cheese_cap_prep(state.prepRecipes ?? []) : null;
+      if (cap_prep) {
+        // молоко срезаем у самого напитка — молоко внутри шапки остаётся
+        const milk = item_raw.get(CHEESE_CAP_MILK_ID) ?? 0;
+        if (milk > 0) item_raw.set(CHEESE_CAP_MILK_ID, Math.max(0, milk - CHEESE_CAP_MILK_G * caps * item.quantity));
+        const cap_size: tech_card_size = { volume: 0, ingredients: { [cap_prep.id]: CHEESE_CAP_G * caps }, packaging: {} };
+        add_recipe(item_raw, cap_size, item.quantity, state.prepRecipes ?? [], preps);
+      }
       for (const [id, q] of item_raw) line_raw.set(id, (line_raw.get(id) ?? 0) + q);
       if (line.combo_components?.length) line_parts.push({ name: item.name, need: item_raw });
     }
