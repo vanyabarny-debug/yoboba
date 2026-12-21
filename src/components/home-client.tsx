@@ -1507,8 +1507,25 @@ export default function HomeClient({
     }
   }
 
+  const is_frost_promo = (p: promo_banner) => /мороз|термометр/i.test(p.title);
+  const is_combo_promo = (p: promo_banner) =>
+    p.menu_id === 'combo-druzhba' || p.category === 'комбо' || /комбо|двойн|с друзьями/i.test(p.title);
+  const is_creator_promo = (p: promo_banner) => p.id === 'promo-19' || /креатор/i.test(p.title);
+
+  const story_promos = active_promos
+    .filter((p) => !is_frost_promo(p) && !is_combo_promo(p))
+    .map((p) => (is_creator_promo(p) ? { ...p, link_url: '/study/creator', cta_label: 'хочу работать' } : p));
+
   function handle_promo_click(promo: promo_banner) {
-    const idx = active_promos.findIndex((p) => p.id === promo.id);
+    if (is_frost_promo(promo)) {
+      window.dispatchEvent(new Event('yoboba:open-thermometer'));
+      return;
+    }
+    if (is_combo_promo(promo)) {
+      perform_promo_action(promo);
+      return;
+    }
+    const idx = story_promos.findIndex((p) => p.id === promo.id);
     set_story_index(idx >= 0 ? idx : 0);
   }
 
@@ -1943,7 +1960,7 @@ export default function HomeClient({
 
       {!is_admin_edit && story_index !== null &&
         createElement(PromoStoryViewer, {
-          promos: active_promos,
+          promos: story_promos,
           start_index: story_index,
           open: true,
           on_close: () => set_story_index(null),

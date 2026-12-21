@@ -126,7 +126,7 @@ export const default_promos: promo_banner[] = [
     badge: 'бартер',
     image_url: '/images/promos/promo-creator.jpg',
     link_url: '/study/creator',
-    cta_label: 'заполнить анкету',
+    cta_label: 'хочу работать',
     title_in_image: false,
     title_layout: standard_promo_title_layout({
       font_size: 18,
