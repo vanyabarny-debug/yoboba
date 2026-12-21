@@ -7,6 +7,7 @@ import SiteChrome from '@/components/site-chrome';
 import TapicoinIcon from '@/components/tapicoin-icon';
 import { kopi_boby_name } from '@/components/kopi-boby';
 import FloatingBobaPearls from '@/components/floating-boba-pearls';
+import StaffEntry from '@/components/staff-entry';
 import { get_auth_state, sign_out, update_profile, type profile } from '@/lib/auth';
 import {
   bonus_earning_rules,
@@ -689,6 +690,7 @@ export default function ProfilePage() {
     ) : (
       <div className="page-shell overflow-x-hidden py-8 sm:py-10 pb-[calc(5rem+var(--safe-bottom))]">
         <div className="w-full min-w-0 max-w-3xl space-y-10 sm:space-y-12">
+        {demo_mode ? null : createElement(StaffEntry)}
         <section className="relative overflow-hidden rounded-[20px] bg-[linear-gradient(100deg,#ff2d6a_0%,#ff4d7d_42%,#ff6b6b_100%)] px-5 py-5 sm:px-7 sm:py-6 text-white">
           <div className="pointer-events-auto absolute inset-y-0 right-0 w-[42%] sm:w-[38%]">
             {createElement(FloatingBobaPearls)}

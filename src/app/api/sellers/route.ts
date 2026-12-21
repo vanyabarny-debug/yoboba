@@ -116,6 +116,8 @@ export async function POST(request: Request) {
     with_ndfl,
     shift_rate,
     phone: clean_text(body.phone, 32),
+    profile_id:
+      'profile_id' in body ? clean_text(body.profile_id, 80) || undefined : existing?.profile_id,
     birthday: clean_day(body.birthday),
     hired_at: clean_day(body.hired_at),
     note: clean_text(body.note, 600),

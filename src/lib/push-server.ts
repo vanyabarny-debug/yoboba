@@ -240,7 +240,11 @@ export async function send_web_push(input: {
   return { sent, failed, total: picked.length };
 }
 
-export async function send_push_to_user_id(user_id: string, payload: Record<string, unknown>) {
+export async function send_push_to_user_id(
+  user_id: string,
+  payload: Record<string, unknown>,
+  skip_endpoints: string[] = []
+) {
   const title = typeof payload.title === 'string' ? payload.title : '';
   const text = typeof payload.body === 'string' ? payload.body : '';
   const data = payload.data as { url?: unknown } | undefined;
@@ -257,7 +261,9 @@ export async function send_push_to_user_id(user_id: string, payload: Record<stri
 
   const vapid = await get_vapid_keys();
   webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
-  const subs = (await load_all_subscriptions()).filter((s) => s.user_id === user_id);
+  const subs = (await load_all_subscriptions()).filter(
+    (s) => s.user_id === user_id && !skip_endpoints.includes(s.endpoint)
+  );
   const json = JSON.stringify(payload);
   for (const sub of subs) {
     try {

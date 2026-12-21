@@ -188,20 +188,40 @@ function includes_token(haystack: string, needle: string) {
   return haystack.includes(needle) || needle.includes(haystack);
 }
 
+function edit_distance(a: string, b: string) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(prev[j] + 1, next[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = next;
+  }
+  return prev[b.length];
+}
+
+/** «Кимрв» = «кимры»: опечатка в одну букву у слов от 4 символов */
+function near_token(haystack: string, needle: string) {
+  if (needle.length < 4) return false;
+  return haystack.split(' ').some((word) => word.length >= 4 && edit_distance(word, needle) <= 1);
+}
+
 export function resolve_intern_spot_ids(row: intern, spots: store_spot[]) {
   const query = normalize_match_text(row.city || '');
-  if (!query) return [];
-  const exact = spots.filter((spot) => {
-    const city = normalize_match_text(spot.city || '');
-    const address = normalize_match_text(spot.address || '');
-    const label = normalize_match_text(spot.label || '');
-    return [city, address, label].some((value) => value && includes_token(value, query));
-  });
+  const fields = (spot: store_spot) =>
+    [spot.city, spot.address, spot.label].map((value) => normalize_match_text(value || '')).filter(Boolean);
+  const exact = query
+    ? spots.filter((spot) => fields(spot).some((value) => includes_token(value, query)))
+    : [];
   if (exact.length === 1) return [exact[0].id];
   const same_city = spots.filter((spot) => normalize_match_text(spot.city || '') === query);
-  if (same_city.length === 1) return [same_city[0].id];
+  if (query && same_city.length === 1) return [same_city[0].id];
   if (exact.length > 1) return exact.map((spot) => spot.id);
-  return [];
+  const near = query ? spots.filter((spot) => fields(spot).some((value) => near_token(value, query))) : [];
+  if (near.length) return near.map((spot) => spot.id);
+  /* город не узнали — заявку видно во всех точках, иначе её некому открыть и бейдж висит вечно */
+  return spots.map((spot) => spot.id);
 }
 
 export function intern_matches_spot(row: intern, spot: store_spot, spots: store_spot[]) {

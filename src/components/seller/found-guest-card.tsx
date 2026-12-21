@@ -15,6 +15,7 @@ export default function found_guest_card({
     bonus_balance: number;
     student_verified?: boolean;
     level?: level_mark | null;
+    staff?: { role_title: string } | null;
   };
   pickup_code?: string | null;
 }) {
@@ -37,6 +38,11 @@ export default function found_guest_card({
           <TapicoinIcon size={16} className="!ring-white/30" />
           <span className="text-[11px] font-bold tabular-nums leading-none">{customer.bonus_balance}</span>
         </span>
+        {customer.staff ? (
+          <span className="inline-flex items-center rounded-full bg-neutral-900 px-2 py-0.5 text-[11px] font-semibold text-white">
+            {customer.staff.role_title}
+          </span>
+        ) : null}
         {customer.student_verified ? (
           <span className="inline-flex items-center rounded-full bg-sky-500 px-2 py-0.5 text-[11px] font-semibold text-white">
             студент

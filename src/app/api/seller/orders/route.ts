@@ -32,6 +32,7 @@ import {
   staff_actor_name,
 } from '@/lib/student-server';
 import { guest_level } from '@/lib/guest-rank';
+import { find_staff_for_profile, staff_mark_of } from '@/lib/staff-link-server';
 import type { guest_purchases } from '@/lib/types';
 
 function purchases_from_orders(
@@ -209,6 +210,7 @@ async function customer_payload(profile: {
   } catch {
     level = null;
   }
+  const staff_row = await find_staff_for_profile({ user_id: profile.id, phone: profile.phone }).catch(() => null);
   return {
     id: profile.id,
     name: (profile.name || '').trim() || null,
@@ -218,6 +220,7 @@ async function customer_payload(profile: {
     student_verified: is_student_discount_active(merged),
     level,
     purchases: purchases_from_orders(history),
+    staff: staff_row ? staff_mark_of(staff_row) : null,
   };
 }
 
@@ -659,9 +662,9 @@ export async function POST(request: Request) {
 
   let customer_name =
     (body.customer_name as string | undefined)?.trim() || 'гость точки';
-  if (staff) {
-    customer_name = (body.seller_name as string | undefined)?.trim() || 'персонал';
-  }
+  const staff_name =
+    (body.staff_name as string | undefined)?.trim() || (body.seller_name as string | undefined)?.trim() || 'персонал';
+  if (staff) customer_name = staff_name;
   let user_id: string | null = null;
   let bonus_earned = 0;
   let can_earn_bonus = false;
@@ -707,7 +710,7 @@ export async function POST(request: Request) {
     }
   }
   if (staff) {
-    customer_name = (body.seller_name as string | undefined)?.trim() || 'персонал';
+    customer_name = staff_name;
     can_earn_bonus = false;
     bonus_earned = 0;
   }

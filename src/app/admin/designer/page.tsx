@@ -5,7 +5,7 @@ import { AdminSpotProvider } from '@/components/admin/admin-spot-context';
 import DesignApp from '@/components/design/design-app';
 
 export const metadata: Metadata = {
-  title: 'дизайн · yomoyo',
+  title: 'контент · yomoyo',
 };
 
 export default function designer_page() {

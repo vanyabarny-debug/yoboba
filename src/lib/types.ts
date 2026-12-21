@@ -317,6 +317,8 @@ export type seller = {
   /** ставка за смену, ₽ — сверх оклада, в ФОТ не попадает */
   shift_rate?: number;
   phone?: string;
+  /** аккаунт гостя (VK/телефон) этого сотрудника: вход в рабочую и цена сотрудника на кассе */
+  profile_id?: string;
   /** YYYY-MM-DD */
   birthday?: string;
   /** YYYY-MM-DD — первый рабочий день */

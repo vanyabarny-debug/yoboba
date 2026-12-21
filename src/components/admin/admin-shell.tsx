@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { clear_session } from '@/lib/demo-auth';
 import { AdminSpotProvider, useAdminSpot } from '@/components/admin/admin-spot-context';
 import { intern_notice_count, intern_seen_event_name, load_intern_seen, type intern } from '@/lib/study/interns';
+import { content_seen_event } from '@/lib/content-plan';
 
 export const admin_tabs = [
   {
@@ -51,7 +52,7 @@ export const admin_tabs = [
       p.startsWith('/admin/personnel') ||
       p.startsWith('/admin/sellers'),
   },
-  { href: '/admin/designer', label: 'дизайн', match: (p: string) => p.startsWith('/admin/designer') },
+  { href: '/admin/designer', label: 'контент', match: (p: string) => p.startsWith('/admin/designer') },
 ] as const;
 
 const settings_links = [
@@ -264,6 +265,27 @@ export function AdminHeader({ actions, wide = false }: { actions?: React.ReactNo
   const pathname = usePathname() || '/admin';
   const router = useRouter();
   const [intern_notices, set_intern_notices] = useState(0);
+  const [content_notices, set_content_notices] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    function refresh() {
+      fetch('/api/content-plan?summary=1', { credentials: 'same-origin', cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((body: { unseen?: number } | null) => {
+          if (alive) set_content_notices(body?.unseen ?? 0);
+        })
+        .catch(() => {});
+    }
+    refresh();
+    const t = window.setInterval(refresh, 60_000);
+    window.addEventListener(content_seen_event, refresh);
+    return () => {
+      alive = false;
+      window.clearInterval(t);
+      window.removeEventListener(content_seen_event, refresh);
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -339,6 +361,11 @@ export function AdminHeader({ actions, wide = false }: { actions?: React.ReactNo
                 {tab.href === '/admin/spots' && intern_notices > 0 ? (
                   <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-white">
                     {intern_notices}
+                  </span>
+                ) : null}
+                {tab.href === '/admin/designer' && content_notices > 0 ? (
+                  <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                    {content_notices}
                   </span>
                 ) : null}
               </Link>

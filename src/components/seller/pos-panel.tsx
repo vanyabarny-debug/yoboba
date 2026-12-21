@@ -166,6 +166,7 @@ type found_customer = {
   student_verified?: boolean;
   level?: level_mark | null;
   purchases?: guest_purchases | null;
+  staff?: { seller_id: string; name: string; role_title: string } | null;
 };
 
 
@@ -762,20 +763,32 @@ export default function PosPanel({
     );
   }
 
+  function enter_staff_mode() {
+    set_discount(null);
+    set_discount_open(false);
+    set_sold_draft('');
+    set_pct_draft('');
+    set_pay_with_bonus(false);
+    set_confirm_student(false);
+    set_selected_promo_id(null);
+  }
+
   function toggle_staff() {
     set_staff_drink((prev) => {
       const next = !prev;
-      if (next) {
-        set_discount(null);
-        set_discount_open(false);
-        set_sold_draft('');
-        set_pct_draft('');
-        set_pay_with_bonus(false);
-        set_confirm_student(false);
-        set_selected_promo_id(null);
-      }
+      if (next) enter_staff_mode();
       return next;
     });
+  }
+
+  const staff_guest = customer?.staff ?? null;
+  const [auto_staff_for, set_auto_staff_for] = useState('');
+  if (staff_guest && customer && auto_staff_for !== customer.id) {
+    set_auto_staff_for(customer.id);
+    enter_staff_mode();
+    set_staff_drink(true);
+  } else if (!staff_guest && auto_staff_for) {
+    set_auto_staff_for('');
   }
 
   function promo_title_one_line(promo: promo_banner) {
@@ -973,7 +986,8 @@ export default function PosPanel({
           })),
           customer_phone: staff_drink ? undefined : phone || undefined,
           pickup_code: staff_drink ? undefined : pickup_code || undefined,
-          customer_name: staff_drink ? seller_name : customer?.name || undefined,
+          customer_name: staff_drink ? staff_guest?.name || seller_name : customer?.name || undefined,
+          ...(staff_drink && staff_guest ? { staff_name: staff_guest.name } : {}),
           seller_name,
           pickup_minutes: 10,
           is_paid: true,
@@ -1229,7 +1243,7 @@ export default function PosPanel({
         <div className="px-5 pt-5 pb-3 border-b border-neutral-100">
           <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-neutral-200 sm:hidden" />
           <h3 className="text-lg font-bold text-neutral-900">
-            {staff_drink ? 'себе' : cart.length ? 'всё верно?' : 'выдача по номеру'}
+            {staff_drink ? staff_guest?.name || 'себе' : cart.length ? 'всё верно?' : 'выдача по номеру'}
           </h3>
           <p className="text-sm text-neutral-500 mt-0.5">
             {staff_drink
@@ -1426,6 +1440,10 @@ export default function PosPanel({
             </p>
           ) : null}
 
+          {staff_drink && staff_guest && customer ? (
+            createElement(found_guest_card, { customer, pickup_code: active_pickup_code })
+          ) : null}
+
           {!staff_drink ? (
             <>
           <GuestLookupField
@@ -1541,7 +1559,7 @@ export default function PosPanel({
                   onChange={toggle_staff}
                   className="rounded"
                 />
-                себе · себестоимость
+                {staff_guest ? 'сотрудник · себестоимость' : 'себе · себестоимость'}
               </label>
               {!staff_drink ? (
                 <div className="flex items-baseline justify-between gap-3 text-sm">

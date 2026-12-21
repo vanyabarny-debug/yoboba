@@ -460,13 +460,19 @@ export default function SellerBoard() {
     fetch('/api/seller/access', { credentials: 'same-origin' })
       .then((res) => res.json())
       .then((body: { access?: seller_access }) => {
-        if (!stop && body.access) set_rights(body.access);
+        if (stop || !body.access) return;
+        const a = body.access;
+        if (a.content && !a.work && !a.ready && !a.pos && !a.stock) {
+          router.replace('/seller/content');
+          return;
+        }
+        set_rights(a);
       })
       .catch(() => {});
     return () => {
       stop = true;
     };
-  }, []);
+  }, [router]);
 
   const allowed_panes = seller_panes.filter((pane) => rights[pane.right]);
   if (allowed_panes[0] && !allowed_panes.some((pane) => pane.id === tab)) {
@@ -836,6 +842,82 @@ export default function SellerBoard() {
     }
     return () => window.clearInterval(poll);
   }, [load]);
+
+  /* планшет публикует открытый рецепт, телефон сотрудника открывает его сам */
+  const cook_device = useRef('');
+  const cook_followed = useRef(false);
+  const cook_published = useRef(false);
+  const cook_dismissed = useRef('');
+  const orders_ref = useRef(orders);
+  useLayoutEffect(() => {
+    orders_ref.current = orders;
+  });
+
+  useEffect(() => {
+    if (!cook_device.current) {
+      try {
+        cook_device.current = localStorage.getItem('yoboba_device_id') || '';
+        if (!cook_device.current) {
+          cook_device.current = `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+          localStorage.setItem('yoboba_device_id', cook_device.current);
+        }
+      } catch {
+        cook_device.current = `d-${Date.now().toString(36)}`;
+      }
+    }
+    if (window.matchMedia('(max-width: 767px)').matches || cook_followed.current) return;
+    if (!cook && !cook_published.current) return;
+    cook_published.current = Boolean(cook);
+    void fetch('/api/seller/cook-live', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        spot_id: shift?.spot_id || '',
+        order_id: cook?.order.id || '',
+        drink_key: cook?.drink_key || '',
+        device: cook_device.current,
+      }),
+    }).catch(() => {});
+  }, [cook, shift?.spot_id]);
+
+  useEffect(() => {
+    if (!window.matchMedia('(max-width: 767px)').matches) return;
+    let alive = true;
+    async function follow() {
+      const res = await fetch(`/api/seller/cook-live?spot_id=${encodeURIComponent(shift?.spot_id || '')}`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      }).catch(() => null);
+      if (!alive || !res?.ok) return;
+      const body = (await res.json().catch(() => null)) as {
+        cook?: { order_id: string; drink_key: string; device: string } | null;
+      } | null;
+      const live = body?.cook;
+      if (!live || live.device === cook_device.current) {
+        if (cook_followed.current) {
+          cook_followed.current = false;
+          set_cook(null);
+        }
+        return;
+      }
+      if (cook_dismissed.current === `${live.order_id}:${live.drink_key}`) return;
+      const target = orders_ref.current.find((o) => o.id === live.order_id);
+      if (!target) return;
+      set_cook((prev) => {
+        if (prev && prev.order.id === live.order_id && prev.drink_key === live.drink_key) return prev;
+        if (prev && !cook_followed.current) return prev;
+        cook_followed.current = true;
+        return { order: target, drink_key: live.drink_key };
+      });
+    }
+    void follow();
+    const t = window.setInterval(() => void follow(), 2000);
+    return () => {
+      alive = false;
+      window.clearInterval(t);
+    };
+  }, [shift?.spot_id]);
 
   useEffect(() => {
     const ids = orders.map((o) => o.id);
@@ -2344,6 +2426,7 @@ export default function SellerBoard() {
       />
       {cook
         ? <DrinkCookGuide
+            key={`${cook.order.id}:${cook.drink_key}`}
             order_id={cook.order.id}
             drinks={drinks_for(cook.order).map((d) => ({
               ...d,
@@ -2366,7 +2449,13 @@ export default function SellerBoard() {
                 started_at: started,
               });
             }}
-            on_close={() => set_cook(null)}
+            on_close={() => {
+              if (cook_followed.current) {
+                cook_dismissed.current = `${cook.order.id}:${cook.drink_key}`;
+                cook_followed.current = false;
+              }
+              set_cook(null);
+            }}
           />
         : null}
       {revising

@@ -5,6 +5,7 @@ import type { cash_transaction, seller, store_spot } from '@/lib/types';
 import AdminShell from '@/components/admin/admin-shell';
 import { get_spots, subscribe_spot_store } from '@/lib/spot-store';
 import { PUSH_CATEGORIES, parse_push_categories, push_category_label } from '@/lib/push-categories';
+import AccountLinkField from '@/components/admin/account-link-field';
 import {
   default_seller_access,
   parse_seller_access,
@@ -41,6 +42,7 @@ function empty_form() {
     push_categories: [] as string[],
     salary_net: 0,
     with_ndfl: true,
+    profile_id: '',
   };
 }
 
@@ -158,6 +160,7 @@ export default function SellersManage({ bare = false, spot }: { bare?: boolean; 
       push_categories: parse_push_categories(s.push_categories),
       salary_net: Math.max(0, Math.round(Number(s.salary_net) || 0)),
       with_ndfl: s.with_ndfl != null ? Boolean(s.with_ndfl) : (Number(s.salary_net) || 0) > 0,
+      profile_id: s.profile_id || '',
     });
     set_error('');
   }
@@ -191,6 +194,7 @@ export default function SellersManage({ bare = false, spot }: { bare?: boolean; 
           push_categories: form.push_categories,
           salary_net: form.salary_net,
           with_ndfl: form.with_ndfl,
+          profile_id: form.profile_id,
         }),
       });
       const data = await res.json();
@@ -374,6 +378,16 @@ export default function SellersManage({ bare = false, spot }: { bare?: boolean; 
                 required={!editing.created_at}
               />
             </label>
+
+            <div className="block">
+              <span className="text-sm text-neutral-600">аккаунт</span>
+              <div className="mt-1">
+                <AccountLinkField
+                  value={form.profile_id}
+                  on_change={(profile_id) => set_form((prev) => ({ ...prev, profile_id }))}
+                />
+              </div>
+            </div>
 
             <div className="rounded-xl border border-surface p-3 space-y-3">
               <p className="text-sm font-medium text-neutral-800">зарплата</p>

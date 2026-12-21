@@ -9,6 +9,7 @@ export const seller_right_ids = [
   'craft',
   'analytics',
   'business',
+  'content',
   'push',
 ] as const;
 
@@ -25,6 +26,7 @@ export const seller_right_label: Record<seller_right, string> = {
   craft: 'крафт напитка',
   analytics: 'аналитика смены',
   business: 'общая аналитика',
+  content: 'контент-план',
   push: 'рассылка',
 };
 
@@ -38,6 +40,7 @@ export function default_seller_access(): seller_access {
     craft: true,
     analytics: true,
     business: false,
+    content: false,
     push: false,
   };
 }
@@ -52,6 +55,7 @@ export function full_seller_access(): seller_access {
     craft: true,
     analytics: true,
     business: true,
+    content: true,
     push: true,
   };
 }
