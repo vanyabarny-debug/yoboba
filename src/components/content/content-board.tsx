@@ -250,8 +250,13 @@ export default function ContentBoard() {
     const first = window.setTimeout(() => {
       void load(true);
       if ('Notification' in window) {
-        if (Notification.permission === 'default') set_bell(true);
-        else void register_device().catch(() => {});
+        if (Notification.permission === 'default') {
+          let asked = false;
+          try {
+            asked = localStorage.getItem('yo-content-bell') === '1';
+          } catch {}
+          if (!asked) set_bell(true);
+        } else void register_device().catch(() => {});
       }
     }, 0);
     const t = window.setInterval(() => {
@@ -514,7 +519,11 @@ export default function ContentBoard() {
 
   async function enable_push() {
     set_bell(false);
-    await register_device().catch(() => {});
+    try {
+      localStorage.setItem('yo-content-bell', '1');
+    } catch {}
+    const perm = await Notification.requestPermission().catch(() => 'denied' as NotificationPermission);
+    if (perm === 'granted') await register_device().catch(() => {});
   }
 
   const all_tags = useMemo(() => {

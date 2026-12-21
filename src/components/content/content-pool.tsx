@@ -76,91 +76,6 @@ export function PoolGrid({
   );
 }
 
-/** «поделиться → в гору» из инсты/тиктока: Android сам видит приложение, iPhone — через Быструю команду */
-function ShareHelp({ flash }: { flash: (text: string) => void }) {
-  const [open, set_open] = useState(false);
-  const [key, set_key] = useState('');
-
-  async function load(fresh = false) {
-    try {
-      const body = await call<{ key: string }>({ action: 'share_key', on: fresh });
-      set_key(body.key);
-      if (fresh) flash('старая команда больше не работает');
-    } catch (e) {
-      flash(e instanceof Error ? e.message : 'не вышло');
-    }
-  }
-
-  const link = key ? `${window.location.origin}/api/content-plan/share?key=${key}` : '';
-
-  return (
-    <div className="mb-3 rounded-2xl bg-white px-4 py-2.5 text-sm text-neutral-600">
-      <button
-        type="button"
-        onClick={() => {
-          set_open(!open);
-          if (!key) void load();
-        }}
-        className="flex w-full items-center justify-between gap-2 font-medium text-neutral-900"
-      >
-        <span className="flex items-center gap-2">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
-            <path d="M12 3v12M8 7l4-4 4 4M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          делиться в гору из инсты, тиктока, ютуба
-        </span>
-        <span className="text-xs text-neutral-400">{open ? 'скрыть' : 'настроить'}</span>
-      </button>
-      {open ? (
-        <div className="mt-3 space-y-3 leading-relaxed">
-          <p>
-            <b className="text-neutral-900">Android:</b> «Поделиться» → yoSquad. Если yoSquad нет в списке — переустанови его с
-            главного экрана.
-          </p>
-          <div>
-            <b className="text-neutral-900">iPhone</b> — один раз собрать в приложении «Быстрые команды»:
-            <ol className="mt-1 list-decimal space-y-1 pl-5">
-              <li>Нажми «+» → «Добавить действие» → найди и добавь <b>«Получить URL адреса из входных данных»</b>.</li>
-              <li>
-                Добавь второе действие: <b>«Получить содержимое URL»</b>. Нажми на поле «URL адреса» и вставь ссылку ниже.
-              </li>
-              <li>
-                Нажми на стрелочку <b>˅</b> (или «Ещё») под этим блоком: Метод → <b>POST</b>, Тело запроса оставь <b>JSON</b>,
-                нажми «Добавить новое поле» → <b>Текст</b> → ключ <code>url</code>, а в значение выбери над клавиатурой переменную{' '}
-                <b>«URL адреса»</b>.
-              </li>
-              <li>Добавь третье действие: <b>«Показать уведомление»</b> (текст можно оставить как есть).</li>
-              <li>
-                Переименуй команду в «в гору». Открой настройки команды (кнопка <b>ⓘ</b> внизу или долгое нажатие на команду →
-                «Подробнее») и включи <b>«На странице экспорта»</b>.
-              </li>
-            </ol>
-            <p className="mt-1">Дальше в инсте/тиктоке: Поделиться → «в гору».</p>
-          </div>
-          {link ? (
-            <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 truncate rounded-lg bg-neutral-100 px-2 py-1.5 text-xs">{link}</code>
-              <button
-                type="button"
-                onClick={() => void navigator.clipboard?.writeText(link).then(() => flash('скопировано'))}
-                className="shrink-0 rounded-lg bg-neutral-900 px-3 py-1.5 text-xs text-white"
-              >
-                копировать
-              </button>
-            </div>
-          ) : null}
-          <p className="text-xs text-neutral-400">
-            ссылка личная — не пересылай.{' '}
-            <button type="button" onClick={() => void load(true)} className="underline">
-              выдать новую
-            </button>
-          </p>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 export default function ContentPool() {
   const [pool, set_pool] = useState<inspo_item[] | null>(null);
   const [link, set_link] = useState('');
@@ -194,21 +109,57 @@ export default function ContentPool() {
     await call({ action: 'pool_delete', id: item.id }).catch(() => {});
   }
 
-  async function add(e: React.FormEvent) {
-    e.preventDefault();
-    const url = link.trim();
-    if (!url) return;
-    set_link('');
+  async function add_url(url: string) {
     try {
       const body = await call<{ pool: inspo_item[] }>({ action: 'pool_add', url });
       set_pool(body.pool);
+      flash('в горе ✓');
     } catch (err) {
       flash(err instanceof Error ? err.message : 'не вышло');
     }
   }
 
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    const url = link.trim();
+    if (!url) return;
+    set_link('');
+    await add_url(url);
+  }
+
+  async function paste() {
+    let text = '';
+    try {
+      text = (await navigator.clipboard.readText()).trim();
+    } catch {
+      flash('не дал доступ к буферу — вставь в поле руками');
+      return;
+    }
+    const url = text.match(/https?:\/\/\S+/)?.[0];
+    if (!url) {
+      flash('в буфере нет ссылки');
+      return;
+    }
+    await add_url(url);
+  }
+
   return (
     <div className="mx-auto w-full max-w-5xl pt-2 pb-24">
+      <button
+        type="button"
+        onClick={() => void paste()}
+        className="mb-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-neutral-900 px-4 py-3.5 text-[15px] font-semibold text-white active:scale-[0.99]"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+          <rect x="6" y="4" width="12" height="17" rx="2.5" stroke="currentColor" strokeWidth="2" />
+          <path d="M9.5 4V3h5v1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+        вставить скопированную ссылку
+      </button>
+      <p className="mb-3 px-1 text-xs leading-relaxed text-neutral-400">
+        в инсте, тиктоке или ютубе: «Поделиться» → «Копировать ссылку», потом сюда и жми кнопку. На Android можно сразу
+        «Поделиться» → yoSquad.
+      </p>
       <form onSubmit={add} className="mb-3 flex items-center gap-3 rounded-2xl bg-white px-4 py-3">
         <button type="submit" disabled={!link.trim()} aria-label="в гору" className={link.trim() ? 'text-neutral-900' : 'text-neutral-300'}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -223,7 +174,6 @@ export default function ContentPool() {
         />
         {pool?.length ? <span className="text-xs tabular-nums text-neutral-400">{pool.length}</span> : null}
       </form>
-      <ShareHelp flash={flash} />
       {pool ? <PoolGrid pool={pool} on_use={(item) => void use(item)} on_delete={(item) => void drop(item)} /> : null}
       {note ? (
         <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center">
