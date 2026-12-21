@@ -339,6 +339,29 @@ body::-webkit-scrollbar {
 }
 
 /* safe-area всегда из env — на iPad (≥1024) тоже есть статус-бар, не обнуляем */
+/* iOS 26+ размывает то, что под статус-баром, если сверху нет сплошной полосы.
+   В установленном приложении на телефоне держим под ним полосу цвета страницы */
+@media (display-mode: standalone) and (max-width: 1023px) {
+  :root {
+    --top-edge: 12px;
+    --safe-top: calc(env(safe-area-inset-top, 0px) + var(--top-edge));
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 9998;
+    height: var(--safe-top);
+    background: var(--top-edge-bg, var(--color-page));
+    pointer-events: none;
+  }
+  :root:has(.study-app) {
+    --top-edge-bg: #ffffff;
+  }
+}
+
 html {
   height: 100%;
   height: -webkit-fill-available;

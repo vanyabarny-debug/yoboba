@@ -318,7 +318,7 @@ export function AdminHeader({ actions, wide = false }: { actions?: React.ReactNo
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-neutral-200/80 bg-white/95 backdrop-blur">
+    <header className="sticky top-[var(--safe-top)] z-50 border-b border-neutral-200/80 bg-white/95 backdrop-blur">
       <div className={`mx-auto px-4 pt-2.5 pb-2 ${wide ? 'max-w-7xl' : 'max-w-6xl'}`}>
         <div className="flex items-center gap-x-3">
           <div className="flex min-w-0 shrink-0 items-center gap-1 sm:gap-2">

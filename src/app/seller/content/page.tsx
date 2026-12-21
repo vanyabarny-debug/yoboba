@@ -33,6 +33,8 @@ export default function SellerContentPage() {
           return;
         }
         set_rights(body.access);
+        const want = new URLSearchParams(window.location.search).get('pane');
+        if (want === 'ideas' || want === 'pool' || want === 'moodboard' || want === 'stats') set_pane(want);
       })
       .catch(() => {});
   }, [router]);

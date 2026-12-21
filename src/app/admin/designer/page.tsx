@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default function designer_page() {
   return (
     <AdminSpotProvider>
-      <div className="flex h-dvh flex-col overflow-hidden bg-page">
+      <div className="flex h-[calc(100dvh-var(--safe-top)-var(--safe-bottom))] flex-col overflow-hidden bg-page">
         <AdminHeader wide />
         <Suspense fallback={<div className="min-h-0 flex-1 bg-[#eceae8]" />}>
           <DesignApp />

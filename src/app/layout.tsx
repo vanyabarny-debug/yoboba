@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { createElement } from 'react';
-import { BRAND_COLOR_ACCENT, BRAND_NAME } from '@/lib/brand';
+import { BRAND_NAME } from '@/lib/brand';
 import { default_brand_fonts_stylesheet_href } from '@/lib/brand-font-catalog';
 import { core_font_variable_classes } from '@/lib/brand-fonts-core';
 import './globals.css';
@@ -19,13 +19,13 @@ export const metadata: Metadata = {
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
-    statusBarStyle: 'black-translucent',
+    statusBarStyle: 'default',
     title: BRAND_NAME,
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: BRAND_COLOR_ACCENT,
+  themeColor: '#f4f5f6',
   colorScheme: 'light',
   width: 'device-width',
   initialScale: 1,

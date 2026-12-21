@@ -91,6 +91,8 @@ export type content_board = {
   /** гора рефов: сохранено из ленты, ждёт своего дня */
   pool: inspo_item[];
   feed: feed_settings;
+  /** личные ключи для «поделиться → в гору» из чужих приложений (команда iPhone) */
+  share_keys: { key: string; by: content_author }[];
 };
 
 export type inspo_source = 'pinterest' | 'youtube' | 'link';
@@ -133,7 +135,13 @@ export function empty_board(): content_board {
     reminded: '',
     pool: [],
     feed: { tags: [...default_feed_tags], from_refs: true },
+    share_keys: [],
   };
+}
+
+/** первая ссылка из того, что прислало меню «поделиться» (там бывает текст вокруг) */
+export function first_url(raw: string) {
+  return raw.match(/https?:\/\/[^\s<>"']+/i)?.[0] ?? '';
 }
 
 export function clean_tag(raw: string) {

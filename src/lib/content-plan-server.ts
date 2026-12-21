@@ -7,10 +7,12 @@ import { seller_id_cookie, seller_name_cookie, session_cookie } from '@/lib/sess
 import { current_seller_access } from '@/lib/seller-access-server';
 import {
   clean_tag,
+  clean_url,
   content_stages,
   default_outlets,
   detect_platform,
   empty_board,
+  first_url,
   is_day,
   iso_day,
   shift_day,
@@ -153,7 +155,34 @@ export async function read_board(): Promise<content_board> {
             from_refs: raw.feed.from_refs !== false,
           }
         : base.feed,
+    share_keys: Array.isArray(raw.share_keys)
+      ? raw.share_keys
+          .filter((k) => k && typeof k === 'object' && /^[\w-]{16,64}$/.test(String(k.key)))
+          .map((k) => ({ key: String(k.key), by: parse_author(k.by) }))
+      : [],
   };
+}
+
+/** ссылка из «поделиться» — в гору; одну и ту же второй раз не кладём */
+export async function share_to_pool(raw: string, by: content_author) {
+  const link = clean_url(first_url(raw));
+  if (!link) return { ok: false as const, error: 'не нашлось ссылки' };
+  const meta = await resolve_link(link);
+  const entry = parse_inspo({
+    id: `link:${meta.url}`,
+    source: 'link',
+    url: meta.url,
+    image: meta.thumb,
+    title: meta.title,
+  });
+  if (!entry) return { ok: false as const, error: 'не та ссылка' };
+  const fresh = await update_board((board) => {
+    if (board.pool.some((p) => p.id === entry.id)) return false;
+    board.pool.unshift({ ...entry, by, at: new Date().toISOString() });
+    board.pool = board.pool.slice(0, 500);
+    return true;
+  });
+  return { ok: true as const, fresh, title: meta.title };
 }
 
 export function parse_inspo(raw: unknown): inspo_item | null {

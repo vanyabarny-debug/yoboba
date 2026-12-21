@@ -76,6 +76,78 @@ export function PoolGrid({
   );
 }
 
+/** «поделиться → в гору» из инсты/тиктока: Android сам видит приложение, iPhone — через Быструю команду */
+function ShareHelp({ flash }: { flash: (text: string) => void }) {
+  const [open, set_open] = useState(false);
+  const [key, set_key] = useState('');
+
+  async function load(fresh = false) {
+    try {
+      const body = await call<{ key: string }>({ action: 'share_key', on: fresh });
+      set_key(body.key);
+      if (fresh) flash('старая команда больше не работает');
+    } catch (e) {
+      flash(e instanceof Error ? e.message : 'не вышло');
+    }
+  }
+
+  const link = key ? `${window.location.origin}/api/content-plan/share?key=${key}` : '';
+
+  return (
+    <div className="mt-6 rounded-2xl bg-white px-4 py-3 text-sm text-neutral-600">
+      <button
+        type="button"
+        onClick={() => {
+          set_open(!open);
+          if (!key) void load();
+        }}
+        className="font-medium text-neutral-900"
+      >
+        кидать в гору из инсты, тиктока, ютуба
+      </button>
+      {open ? (
+        <div className="mt-3 space-y-3 leading-relaxed">
+          <p>
+            <b className="text-neutral-900">Android:</b> «Поделиться» → yoSquad. Если yoSquad нет в списке — переустанови его с
+            главного экрана.
+          </p>
+          <div>
+            <b className="text-neutral-900">iPhone</b> — один раз собрать Быструю команду:
+            <ol className="mt-1 list-decimal space-y-1 pl-5">
+              <li>Команды → «+» → назови «в гору».</li>
+              <li>
+                Действие «Получить содержимое URL». В адрес вставь ссылку ниже, раскрой «Показать больше»: метод POST, тело
+                запроса «Форма», поле <code>url</code> = «Ввод из Быстрой команды».
+              </li>
+              <li>Действие «Показать уведомление» → «Содержимое URL».</li>
+              <li>В настройках команды (ⓘ) включи «Показывать в Поделиться», типы: URL и текст.</li>
+            </ol>
+            <p className="mt-1">Дальше в инсте/тиктоке: Поделиться → «в гору».</p>
+          </div>
+          {link ? (
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-lg bg-neutral-100 px-2 py-1.5 text-xs">{link}</code>
+              <button
+                type="button"
+                onClick={() => void navigator.clipboard?.writeText(link).then(() => flash('скопировано'))}
+                className="shrink-0 rounded-lg bg-neutral-900 px-3 py-1.5 text-xs text-white"
+              >
+                копировать
+              </button>
+            </div>
+          ) : null}
+          <p className="text-xs text-neutral-400">
+            ссылка личная — не пересылай.{' '}
+            <button type="button" onClick={() => void load(true)} className="underline">
+              выдать новую
+            </button>
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function ContentPool() {
   const [pool, set_pool] = useState<inspo_item[] | null>(null);
   const [link, set_link] = useState('');
@@ -139,6 +211,7 @@ export default function ContentPool() {
         {pool?.length ? <span className="text-xs tabular-nums text-neutral-400">{pool.length}</span> : null}
       </form>
       {pool ? <PoolGrid pool={pool} on_use={(item) => void use(item)} on_delete={(item) => void drop(item)} /> : null}
+      <ShareHelp flash={flash} />
       {note ? (
         <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center">
           <span className="rounded-full bg-neutral-900/90 px-4 py-2 text-sm text-white">{note}</span>

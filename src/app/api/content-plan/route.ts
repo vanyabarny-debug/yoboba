@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import {
   clean_tag,
@@ -206,6 +207,18 @@ export async function POST(request: Request) {
     });
     tell(me, meta.url ? `новый референс${meta.title ? `: ${meta.title}` : ''}` : `новая идея: ${meta.title.slice(0, 100)}`);
     return NextResponse.json({ item });
+  }
+
+  if (input.action === 'share_key') {
+    const key = await update_board((board) => {
+      const mine = board.share_keys.find((k) => k.by.id === me.id);
+      if (mine && !input.on) return mine.key;
+      board.share_keys = board.share_keys.filter((k) => k.by.id !== me.id);
+      const next = randomBytes(18).toString('base64url');
+      board.share_keys.push({ key: next, by: me });
+      return next;
+    });
+    return NextResponse.json({ key });
   }
 
   if (input.action === 'feed') {

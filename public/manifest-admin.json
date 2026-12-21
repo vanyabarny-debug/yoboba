@@ -11,6 +11,11 @@
   "theme_color": "#FF6B6B",
   "orientation": "portrait-primary",
   "lang": "ru",
+  "share_target": {
+    "action": "/seller/share",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  },
   "icons": [
     {
       "src": "/icons/yosquad-192.png",
