@@ -9,8 +9,14 @@ export type promo_comment = {
 
 export type promo_engagement_entry = {
   views: number;
+  unique_viewers: string[];
   likes: string[];
   comments: promo_comment[];
+  /** сумма процентов глубины просмотра (0..100) по завершённым сессиям */
+  watch_depth_sum: number;
+  watch_sessions: number;
+  /** сколько раз пропустили (< 25% или < 3 сек) */
+  skips: number;
 };
 
 type engagement_book = Record<string, promo_engagement_entry>;
@@ -29,13 +35,24 @@ function enqueue<T>(job: () => Promise<T>): Promise<T> {
 }
 
 function empty_entry(): promo_engagement_entry {
-  return { views: 0, likes: [], comments: [] };
+  return {
+    views: 0,
+    unique_viewers: [],
+    likes: [],
+    comments: [],
+    watch_depth_sum: 0,
+    watch_sessions: 0,
+    skips: 0,
+  };
 }
 
 function sanitize_entry(raw: unknown): promo_engagement_entry {
   if (!raw || typeof raw !== 'object') return empty_entry();
   const r = raw as Record<string, unknown>;
   const views = Math.max(0, Math.round(Number(r.views) || 0));
+  const unique_viewers = Array.isArray(r.unique_viewers)
+    ? [...new Set(r.unique_viewers.filter((v): v is string => typeof v === 'string' && v.trim().length > 0))]
+    : [];
   const likes = Array.isArray(r.likes)
     ? [...new Set(r.likes.filter((v): v is string => typeof v === 'string' && v.trim().length > 0))]
     : [];
@@ -48,22 +65,35 @@ function sanitize_entry(raw: unknown): promo_engagement_entry {
         })
         .slice(-MAX_COMMENTS)
     : [];
-  return { views, likes, comments };
+  const watch_depth_sum = Math.max(0, Number(r.watch_depth_sum) || 0);
+  const watch_sessions = Math.max(0, Math.round(Number(r.watch_sessions) || 0));
+  const skips = Math.max(0, Math.round(Number(r.skips) || 0));
+  return { views, unique_viewers, likes, comments, watch_depth_sum, watch_sessions, skips };
 }
 
 export type promo_engagement_view = {
   views: number;
+  unique_views: number;
   likes_count: number;
   liked: boolean;
   comments: promo_comment[];
+  avg_depth_pct: number;
+  skip_rate_pct: number;
 };
 
 function to_view(entry: promo_engagement_entry, visitor_id: string): promo_engagement_view {
+  const avg_depth_pct =
+    entry.watch_sessions > 0 ? Math.round(entry.watch_depth_sum / entry.watch_sessions) : 0;
+  const skip_rate_pct =
+    entry.watch_sessions > 0 ? Math.round((entry.skips / entry.watch_sessions) * 100) : 0;
   return {
     views: entry.views,
+    unique_views: entry.unique_viewers.length,
     likes_count: entry.likes.length,
     liked: Boolean(visitor_id && entry.likes.includes(visitor_id)),
     comments: entry.comments,
+    avg_depth_pct,
+    skip_rate_pct,
   };
 }
 
@@ -83,6 +113,32 @@ export async function record_promo_view(
     const book = await read_json_store<engagement_book>(STORE_KEY, {});
     const entry = sanitize_entry(book[promo_id]);
     entry.views += 1;
+    if (visitor_id && !entry.unique_viewers.includes(visitor_id)) {
+      entry.unique_viewers = [...entry.unique_viewers, visitor_id];
+    }
+    book[promo_id] = entry;
+    await write_json_store(STORE_KEY, book);
+    return to_view(entry, visitor_id);
+  });
+}
+
+export async function record_promo_watch(
+  promo_id: string,
+  visitor_id: string,
+  watched_sec: number,
+  duration_sec: number
+): Promise<promo_engagement_view> {
+  return enqueue(async () => {
+    const book = await read_json_store<engagement_book>(STORE_KEY, {});
+    const entry = sanitize_entry(book[promo_id]);
+    const dur = Math.max(0.5, Number.isFinite(duration_sec) ? duration_sec : 6);
+    const watched = Math.max(0, Math.min(dur, Number.isFinite(watched_sec) ? watched_sec : 0));
+    const pct = Math.round((watched / dur) * 100);
+    entry.watch_depth_sum += pct;
+    entry.watch_sessions += 1;
+    if (pct < 25 || (dur > 4 && watched < 3)) {
+      entry.skips += 1;
+    }
     book[promo_id] = entry;
     await write_json_store(STORE_KEY, book);
     return to_view(entry, visitor_id);

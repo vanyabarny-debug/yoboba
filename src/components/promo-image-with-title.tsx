@@ -15,6 +15,8 @@ type props = {
   on_layout_change?: (layout: promo_title_layout) => void;
   /** preview — гифка-превью в ленте; player — полноценное видео в сторис */
   mode?: 'preview' | 'player';
+  /** скрыть текстовый заголовок поверх кадра (например, в полноэкранном видео) */
+  hide_title?: boolean;
   video_ref?: RefObject<HTMLVideoElement | null>;
   muted?: boolean;
   on_video_time?: (current: number, duration: number) => void;
@@ -48,6 +50,7 @@ export default function promo_image_with_title({
   interactive = false,
   on_layout_change,
   mode = 'preview',
+  hide_title = false,
   video_ref,
   muted = true,
   on_video_time,
@@ -119,7 +122,7 @@ export default function promo_image_with_title({
         />
       )}
       {createElement(promo_image_vignette_layer, { vignette: promo.image_vignette })}
-      {!promo.title_in_image &&
+      {!hide_title && !promo.title_in_image &&
         createElement(PromoTitleOnImage, {
           title: promo.title,
           layout,

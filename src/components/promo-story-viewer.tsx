@@ -22,6 +22,7 @@ type promo_comment = {
 
 type engagement_state = {
   views: number;
+  unique_views?: number;
   likes_count: number;
   liked: boolean;
   comments: promo_comment[];
@@ -29,6 +30,7 @@ type engagement_state = {
 
 const STORY_DURATION_MS = 6000;
 const TAP_MAX_MS = 220;
+const SWIPE_THRESHOLD_PX = 55;
 
 export function promo_has_target(promo: promo_banner): boolean {
   return Boolean(promo.menu_id || promo.category || (promo.link_url && promo.link_url !== '/'));
@@ -80,7 +82,7 @@ export default function PromoStoryViewer({
   const [index, set_index] = useState(start_index);
   const [progress, set_progress] = useState(0);
   const [paused, set_paused] = useState(false);
-  const [muted, set_muted] = useState(true);
+  const [muted, set_muted] = useState(false);
   const [video_time, set_video_time] = useState(0);
   const [video_duration, set_video_duration] = useState(0);
   const [comments_open, set_comments_open] = useState(false);
@@ -94,6 +96,12 @@ export default function PromoStoryViewer({
   const start_ts_ref = useRef<number>(0);
   const elapsed_ref = useRef<number>(0);
   const pointer_ts_ref = useRef<number>(0);
+  const touch_start_y_ref = useRef<number | null>(null);
+  const watch_ref = useRef<{ promo_id: string; max_sec: number; duration: number }>({
+    promo_id: '',
+    max_sec: 0,
+    duration: 6,
+  });
   const on_view_ref = useRef(on_view);
   useLayoutEffect(() => {
     on_view_ref.current = on_view;
@@ -104,15 +112,34 @@ export default function PromoStoryViewer({
   const is_video = Boolean(current && is_promo_video_url(current.image_url));
   const effective_paused = paused || comments_open;
 
+  const flush_watch = useCallback(() => {
+    const w = watch_ref.current;
+    if (!w.promo_id || w.duration <= 0) return;
+    const payload = {
+      action: 'watch',
+      visitor_id: get_visitor_id(),
+      watched_sec: Math.round(w.max_sec * 10) / 10,
+      duration_sec: Math.round(w.duration * 10) / 10,
+    };
+    watch_ref.current = { promo_id: '', max_sec: 0, duration: 6 };
+    void fetch(`/api/promos/${encodeURIComponent(w.promo_id)}/engagement`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    }).catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (open && promos[index]) on_view_ref.current?.(promos[index]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, index]);
 
-  // Загружаем и фиксируем просмотр для текущего видео/промо
+  // Фиксируем просмотр для текущего объявления (и видео, и фото — для аналитики)
   useEffect(() => {
-    if (!open || !current || !is_video) return;
+    if (!open || !current) return;
     let cancelled = false;
+    watch_ref.current = { promo_id: current.id, max_sec: 0, duration: is_video ? 10 : 6 };
     const visitor_id = get_visitor_id();
     void fetch(`/api/promos/${encodeURIComponent(current.id)}/engagement`, {
       method: 'POST',
@@ -128,8 +155,9 @@ export default function PromoStoryViewer({
       .catch(() => {});
     return () => {
       cancelled = true;
+      flush_watch();
     };
-  }, [open, current, is_video]);
+  }, [open, current, is_video, flush_watch]);
 
   const [index_for, set_index_for] = useState({ open: false, start_index });
   if (index_for.open !== open || index_for.start_index !== start_index) {
@@ -174,17 +202,26 @@ export default function PromoStoryViewer({
     go_to(index - 1);
   }, [index, go_to]);
 
-  // Синхронизация play/pause у <video>
+  // Синхронизация play/pause у <video>, звук включён по умолчанию (с мягким фолбэком, если браузер заблокировал)
   useEffect(() => {
     if (!open || !is_video) return;
     const v = video_ref.current;
     if (!v) return;
+    v.muted = muted;
     if (effective_paused) {
       v.pause();
     } else {
-      void v.play().catch(() => {});
+      const p = v.play();
+      if (p) {
+        p.catch(() => {
+          // браузер запретил автоплей со звуком — включаем без звука, чтобы видео не зависло
+          v.muted = true;
+          set_muted(true);
+          void v.play().catch(() => {});
+        });
+      }
     }
-  }, [open, is_video, effective_paused, index]);
+  }, [open, is_video, effective_paused, muted, index]);
 
   // Таймер 6 сек — только для картинок (видео играет до конца!)
   useEffect(() => {
@@ -197,6 +234,7 @@ export default function PromoStoryViewer({
 
       if (!effective_paused) {
         elapsed_ref.current += delta;
+        watch_ref.current.max_sec = Math.max(watch_ref.current.max_sec, elapsed_ref.current / 1000);
         const p = Math.min(elapsed_ref.current / STORY_DURATION_MS, 1);
         set_progress(p);
         if (p >= 1) {
@@ -223,8 +261,8 @@ export default function PromoStoryViewer({
         return;
       }
       if (e.key === 'Escape') on_close();
-      else if (e.key === 'ArrowRight') go_next();
-      else if (e.key === 'ArrowLeft') go_prev();
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') go_next();
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') go_prev();
       else if (e.key === ' ' && is_video) {
         e.preventDefault();
         set_paused((p) => !p);
@@ -241,6 +279,7 @@ export default function PromoStoryViewer({
 
   const has_target = promo_has_target(current);
   const cta_label = current.cta_label?.trim() || 'перейти';
+  const handle = (current.author_handle || 'yomoyo Кимры').trim();
   const stats = engagement[current.id] ?? { views: 0, likes_count: 0, liked: false, comments: [] };
 
   function handle_pointer_down() {
@@ -260,6 +299,23 @@ export default function PromoStoryViewer({
     }
   }
 
+  function handle_touch_start(e: React.TouchEvent) {
+    if (comments_open) return;
+    touch_start_y_ref.current = e.touches[0]?.clientY ?? null;
+  }
+
+  function handle_touch_end(e: React.TouchEvent) {
+    if (comments_open || touch_start_y_ref.current === null) return;
+    const end_y = e.changedTouches[0]?.clientY ?? touch_start_y_ref.current;
+    const dy = touch_start_y_ref.current - end_y;
+    touch_start_y_ref.current = null;
+    if (dy > SWIPE_THRESHOLD_PX) {
+      go_next();
+    } else if (dy < -SWIPE_THRESHOLD_PX) {
+      go_prev();
+    }
+  }
+
   function handle_seek(next_sec: number) {
     const v = video_ref.current;
     if (!v || !Number.isFinite(video_duration) || video_duration <= 0) return;
@@ -272,7 +328,6 @@ export default function PromoStoryViewer({
   async function handle_like() {
     if (!current) return;
     const visitor_id = get_visitor_id();
-    // оптимистично обновляем
     set_engagement((prev) => {
       const cur = prev[current.id] ?? { views: 0, likes_count: 0, liked: false, comments: [] };
       const liked = !cur.liked;
@@ -334,16 +389,54 @@ export default function PromoStoryViewer({
   }
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-sm flex items-center justify-center">
-      <div className="relative flex h-full w-full max-w-[460px] flex-col overflow-hidden bg-black min-[500px]:h-[min(96dvh,900px)] min-[500px]:rounded-2xl">
-        {/* верхний блок: полоски + звук (для видео) + закрыть */}
-        <div className="shrink-0 bg-black px-4 pt-[calc(0.75rem+var(--safe-top))] pb-3">
+    <div className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-md flex items-center justify-center gap-5 px-0 sm:px-6">
+      {/* десктопная стрелка слева — снаружи бокса видео */}
+      <button
+        type="button"
+        onClick={go_prev}
+        disabled={index <= 0}
+        aria-label="предыдущая новость"
+        className="hidden sm:flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/12 text-white backdrop-blur-md transition hover:bg-white/22 disabled:opacity-20"
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M15 18l-6-6 6-6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+
+      {/* основной вертикальный бокс 9:16 как в Instagram Reels / TikTok */}
+      <div
+        onTouchStart={handle_touch_start}
+        onTouchEnd={handle_touch_end}
+        className="relative flex h-dvh w-full flex-col overflow-hidden bg-black sm:h-[min(94dvh,880px)] sm:w-auto sm:aspect-[9/16] sm:rounded-[26px] sm:shadow-2xl sm:ring-1 sm:ring-white/10"
+      >
+        {/* медиа-слой на весь 9:16 кадр (для видео — без текстового заголовка) */}
+        <div className="absolute inset-0 bg-black">
+          {createElement(promo_image_with_title, {
+            key: current.id,
+            promo: current,
+            mode: 'player',
+            hide_title: is_video,
+            video_ref,
+            muted,
+            on_video_time: (cur, dur) => {
+              set_video_time(cur);
+              set_video_duration(dur);
+              watch_ref.current.duration = dur;
+              watch_ref.current.max_sec = Math.max(watch_ref.current.max_sec, cur);
+              if (dur > 0) set_progress(Math.min(1, cur / dur));
+            },
+            on_video_ended: go_next,
+          })}
+        </div>
+
+        {/* верхний градиент + полоски + закрыть */}
+        <div className="relative z-20 shrink-0 bg-gradient-to-b from-black/70 via-black/25 to-transparent px-3.5 pt-[calc(0.75rem+var(--safe-top))] pb-6">
           <div className="flex items-center gap-2.5">
             <div className="flex min-w-0 flex-1 gap-1">
               {promos.map((p, i) => (
                 <div
                   key={p.id}
-                  className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/25"
+                  className="h-[2.5px] flex-1 overflow-hidden rounded-full bg-white/30"
                 >
                   <div
                     className="h-full rounded-full bg-white"
@@ -356,41 +449,11 @@ export default function PromoStoryViewer({
                 </div>
               ))}
             </div>
-            {is_video && (
-              <button
-                type="button"
-                onClick={() => set_muted((m) => !m)}
-                aria-label={muted ? 'включить звук' : 'выключить звук'}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-white"
-              >
-                {muted ? (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path
-                      d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                ) : (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path
-                      d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                )}
-              </button>
-            )}
             <button
               type="button"
               onClick={on_close}
               aria-label="закрыть"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-white"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-sm"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
@@ -404,175 +467,24 @@ export default function PromoStoryViewer({
           </div>
         </div>
 
-        {/* картинка или видео — единый формат 4:5 (1080×1350) */}
-        <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black">
-          <div className="relative w-full aspect-[4/5] max-h-full overflow-hidden bg-neutral-950">
-            {createElement(promo_image_with_title, {
-              key: current.id,
-              promo: current,
-              mode: 'player',
-              video_ref,
-              muted,
-              on_video_time: (cur, dur) => {
-                set_video_time(cur);
-                set_video_duration(dur);
-                if (dur > 0) set_progress(Math.min(1, cur / dur));
-              },
-              on_video_ended: go_next,
-            })}
-          </div>
-
+        {/* интерактивная зона по центру */}
+        <div className="relative flex-1 min-h-0">
           {is_video ? (
-            <>
-              {/* тап по видео = пауза / плей */}
-              <button
-                type="button"
-                aria-label={paused ? 'продолжить' : 'пауза'}
-                onClick={() => set_paused((p) => !p)}
-                className="absolute inset-0 z-10 flex items-center justify-center"
-              >
-                {paused && !comments_open && (
-                  <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm">
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                      <path d="M8 5v14l11-7z" />
-                    </svg>
-                  </span>
-                )}
-              </button>
-
-              {/* стрелки переключения сторис по краям */}
-              {index > 0 && (
-                <button
-                  type="button"
-                  onClick={go_prev}
-                  aria-label="предыдущая новость"
-                  className="absolute left-2 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white/90 backdrop-blur-sm"
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path d="M15 18l-6-6 6-6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            <button
+              type="button"
+              aria-label={paused ? 'продолжить' : 'пауза'}
+              onClick={() => set_paused((p) => !p)}
+              className="absolute inset-0 z-10 flex items-center justify-center"
+            >
+              {paused && !comments_open && (
+                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M8 5v14l11-7z" />
                   </svg>
-                </button>
+                </span>
               )}
-              {index < count - 1 && (
-                <button
-                  type="button"
-                  onClick={go_next}
-                  aria-label="следующая новость"
-                  className="absolute right-2 top-1/3 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white/90 backdrop-blur-sm"
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path d="M9 6l6 6-6 6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </button>
-              )}
-
-              {/* правая колонка в духе TikTok: просмотры, лайки, комменты */}
-              <div className="absolute bottom-14 right-3 z-20 flex flex-col items-center gap-4 text-white">
-                <div className="flex flex-col items-center gap-1">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <path
-                        d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                      <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2" />
-                    </svg>
-                  </span>
-                  <span className="text-[11px] font-semibold tabular-nums drop-shadow">
-                    {format_count(stats.views)}
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => void handle_like()}
-                  aria-label="лайк"
-                  className="flex flex-col items-center gap-1 active:scale-90 transition-transform"
-                >
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm">
-                    <svg
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill={stats.liked ? '#ff424e' : 'none'}
-                      stroke={stats.liked ? '#ff424e' : 'currentColor'}
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z" />
-                    </svg>
-                  </span>
-                  <span className="text-[11px] font-semibold tabular-nums drop-shadow">
-                    {format_count(stats.likes_count)}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => set_comments_open(true)}
-                  aria-label="комментарии"
-                  className="flex flex-col items-center gap-1 active:scale-90 transition-transform"
-                >
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <path
-                        d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </span>
-                  <span className="text-[11px] font-semibold tabular-nums drop-shadow">
-                    {format_count(stats.comments.length)}
-                  </span>
-                </button>
-              </div>
-
-              {/* таймлайн перемотки как в TikTok */}
-              <div className="absolute inset-x-0 bottom-0 z-20 px-4 pb-2 pt-4 bg-gradient-to-t from-black/80 to-transparent">
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => set_paused((p) => !p)}
-                    aria-label={paused ? 'продолжить' : 'пауза'}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center text-white"
-                  >
-                    {paused ? (
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                        <path d="M8 5v14l11-7z" />
-                      </svg>
-                    ) : (
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                        <rect x="6" y="5" width="4" height="14" rx="1" />
-                        <rect x="14" y="5" width="4" height="14" rx="1" />
-                      </svg>
-                    )}
-                  </button>
-                  <input
-                    type="range"
-                    min={0}
-                    max={video_duration > 0 ? video_duration : 1}
-                    step={0.05}
-                    value={Math.min(video_time, video_duration || 1)}
-                    onChange={(e) => handle_seek(Number(e.target.value))}
-                    aria-label="перемотка видео"
-                    className="h-1.5 flex-1 cursor-pointer accent-white"
-                  />
-                  <span className="shrink-0 text-[11px] font-medium tabular-nums text-white/80">
-                    {format_time(video_time)} / {format_time(video_duration)}
-                  </span>
-                </div>
-              </div>
-            </>
+            </button>
           ) : (
-            /* тапы для обычных картинок */
             <div className="absolute inset-0 z-10 flex">
               <button
                 type="button"
@@ -592,28 +504,138 @@ export default function PromoStoryViewer({
               />
             </div>
           )}
-        </div>
 
-        {/* чёрный блок: описание + кнопка */}
-        <div className="relative z-20 shrink-0 bg-black px-5 pt-3 pb-[calc(1.25rem+var(--safe-bottom))]">
-          {!is_video && (
-            <div
-              className="pointer-events-none absolute inset-x-0 bottom-full h-28 bg-gradient-to-t from-black to-transparent"
-              aria-hidden
-            />
-          )}
-          {current.subtitle && (
-            <div className="mb-4 space-y-1.5">
-              <p className="text-[14px] font-medium leading-relaxed text-white/75">
-                {current.subtitle}
-              </p>
+          {/* правая колонка в стиле TikTok / Instagram Reels */}
+          {is_video && (
+            <div className="absolute bottom-4 right-3 z-20 flex flex-col items-center gap-5 text-white">
+              <button
+                type="button"
+                onClick={() => void handle_like()}
+                aria-label="лайк"
+                className="flex flex-col items-center gap-1 active:scale-90 transition-transform"
+              >
+                <svg
+                  width="30"
+                  height="30"
+                  viewBox="0 0 24 24"
+                  fill={stats.liked ? '#FF2C55' : 'none'}
+                  stroke={stats.liked ? '#FF2C55' : '#FFFFFF'}
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)]"
+                  aria-hidden="true"
+                >
+                  <path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z" />
+                </svg>
+                <span className="text-[12px] font-semibold tabular-nums drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
+                  {format_count(stats.likes_count)}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => set_comments_open(true)}
+                aria-label="комментарии"
+                className="flex flex-col items-center gap-1 active:scale-90 transition-transform"
+              >
+                <svg
+                  width="29"
+                  height="29"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)]"
+                  aria-hidden="true"
+                >
+                  <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" />
+                </svg>
+                <span className="text-[12px] font-semibold tabular-nums drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
+                  {format_count(stats.comments.length)}
+                </span>
+              </button>
+
+              <div className="flex flex-col items-center gap-1">
+                <svg
+                  width="27"
+                  height="27"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)]"
+                  aria-hidden="true"
+                >
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <span className="text-[12px] font-semibold tabular-nums drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
+                  {format_count(stats.views)}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => set_muted((m) => !m)}
+                aria-label={muted ? 'включить звук' : 'выключить звук'}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-sm active:scale-90 transition-transform"
+              >
+                {muted ? (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path
+                      d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                ) : (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path
+                      d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                )}
+              </button>
             </div>
           )}
+        </div>
+
+        {/* нижний блок как в Instagram Reels: аккаунт точки + описание + кнопка + таймлайн */}
+        <div className="relative z-20 shrink-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent px-4 pt-8 pb-[calc(0.9rem+var(--safe-bottom))]">
+          <div className={is_video ? 'pr-12' : ''}>
+            {/* подпись аккаунта / точки */}
+            <div className="mb-2 flex items-center gap-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#FF424E] to-[#BE1224] text-xs font-extrabold text-white ring-1 ring-white/40">
+                y
+              </span>
+              <span className="text-[13px] font-bold tracking-tight text-white drop-shadow">
+                {handle}
+              </span>
+            </div>
+
+            {current.subtitle && (
+              <p className="mb-3 text-[13.5px] font-normal leading-snug text-white/90 drop-shadow line-clamp-3">
+                {current.subtitle}
+              </p>
+            )}
+          </div>
+
           {has_target && (
             <button
               type="button"
               onClick={() => on_action(current)}
-              className="flex w-full items-center justify-center gap-1.5 rounded-pill bg-white py-3.5 text-sm font-semibold text-neutral-900 active:scale-[0.99] transition-transform"
+              className="mb-3 flex w-full items-center justify-center gap-1.5 rounded-pill bg-white py-3 text-sm font-semibold text-neutral-900 active:scale-[0.99] transition-transform"
             >
               {cta_label}
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -626,6 +648,25 @@ export default function PromoStoryViewer({
                 />
               </svg>
             </button>
+          )}
+
+          {/* таймлайн перемотки в самом низу как в TikTok */}
+          {is_video && (
+            <div className="flex items-center gap-2 pt-1">
+              <input
+                type="range"
+                min={0}
+                max={video_duration > 0 ? video_duration : 1}
+                step={0.05}
+                value={Math.min(video_time, video_duration || 1)}
+                onChange={(e) => handle_seek(Number(e.target.value))}
+                aria-label="перемотка видео"
+                className="h-1 flex-1 cursor-pointer accent-white"
+              />
+              <span className="shrink-0 text-[10.5px] font-medium tabular-nums text-white/75">
+                {format_time(video_time)} / {format_time(video_duration)}
+              </span>
+            </div>
           )}
         </div>
 
@@ -710,6 +751,19 @@ export default function PromoStoryViewer({
           </div>
         )}
       </div>
+
+      {/* десктопная стрелка справа — снаружи бокса видео */}
+      <button
+        type="button"
+        onClick={go_next}
+        disabled={index >= count - 1}
+        aria-label="следующая новость"
+        className="hidden sm:flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/12 text-white backdrop-blur-md transition hover:bg-white/22 disabled:opacity-20"
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M9 6l6 6-6 6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
     </div>
   );
 }

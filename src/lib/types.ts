@@ -112,6 +112,12 @@ export type promo_banner = {
   image_vignette?: promo_image_vignette | null;
   /** кадрирование картинки в рамке 4:5 */
   image_crop?: promo_image_crop | null;
+  /** подпись аккаунта / точки как в Instagram Reels (например «yomoyo Кимры») */
+  author_handle?: string;
+  /** id точки-автора (для франчайзи) */
+  author_spot_id?: string;
+  /** модерация публикаций от других точек: approved — видно всем, pending — ждёт одобрения */
+  approval_status?: 'approved' | 'pending' | 'rejected';
   is_active: boolean;
   /** касса: автоскидки, условия, команды бариста */
   pos?: promo_pos;

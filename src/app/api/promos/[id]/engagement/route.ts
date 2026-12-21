@@ -3,6 +3,7 @@ import {
   add_promo_comment,
   get_promo_engagement,
   record_promo_view,
+  record_promo_watch,
   toggle_promo_like,
 } from '@/lib/promo-engagement-server';
 
@@ -43,6 +44,8 @@ export async function POST(
     visitor_id?: string;
     author?: string;
     text?: string;
+    watched_sec?: number;
+    duration_sec?: number;
   } | null;
 
   const action = body?.action;
@@ -50,6 +53,15 @@ export async function POST(
 
   if (action === 'view') {
     const data = await record_promo_view(promo_id, visitor_id);
+    return NextResponse.json(data);
+  }
+  if (action === 'watch') {
+    const data = await record_promo_watch(
+      promo_id,
+      visitor_id,
+      Number(body?.watched_sec) || 0,
+      Number(body?.duration_sec) || 6
+    );
     return NextResponse.json(data);
   }
   if (action === 'like') {

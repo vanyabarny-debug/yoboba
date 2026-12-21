@@ -1,6 +1,6 @@
 'use client';
 
-import { createElement, useMemo, useRef, useState } from 'react';
+import { createElement, useEffect, useMemo, useRef, useState } from 'react';
 import type { promo_banner, promo_image_crop } from '@/lib/types';
 import { admin_sheet } from '@/components/admin/admin-sheet';
 import { is_promo_video_url } from '@/components/promo-image-with-title';
@@ -139,6 +139,8 @@ export default function PromoEditSheet({ promo, categories, on_close, on_save, o
         }}
         className="space-y-4"
       >
+        {promo && draft.id ? <PromoAnalyticsCard promo_id={draft.id} /> : null}
+
         {/* 1. Фото и кроп */}
         <section className="rounded-2xl border border-surface bg-surface/30 p-3 space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -193,11 +195,59 @@ export default function PromoEditSheet({ promo, categories, on_close, on_save, o
             on_pick={(url) => set_draft({ ...draft, image_url: url, image_crop: undefined })}
             label={draft.image_url ? 'заменить фото / GIF / видео' : 'выбрать фото / GIF / видео'}
           />
+
+          {is_promo_video_url(draft.image_url) && (
+            <VideoGifClipPicker
+              video_url={draft.image_url}
+              on_updated={(next_url) => set_draft({ ...draft, image_url: next_url })}
+            />
+          )}
         </section>
 
         {/* 2. Текст */}
         <section className="rounded-2xl border border-surface p-3 space-y-2.5">
-          <p className="text-xs font-semibold text-neutral-800">2. текст</p>
+          <p className="text-xs font-semibold text-neutral-800">2. текст и аккаунт</p>
+          <label className="block space-y-1">
+            <span className="text-[11px] text-neutral-500">аккаунт / точка (подпись на видео как в Instagram)</span>
+            <input
+              value={draft.author_handle ?? 'yomoyo Кимры'}
+              onChange={(e) => set_draft({ ...draft, author_handle: e.target.value })}
+              placeholder="yomoyo Кимры"
+              className="w-full rounded-xl border border-surface px-3 py-2 text-sm"
+            />
+          </label>
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-neutral-50 px-3 py-2 text-xs">
+            <span className="text-neutral-600">
+              статус:{' '}
+              <strong className={draft.approval_status === 'pending' ? 'text-amber-600' : draft.approval_status === 'rejected' ? 'text-rose-600' : 'text-emerald-700'}>
+                {draft.approval_status === 'pending'
+                  ? 'ждёт одобрения'
+                  : draft.approval_status === 'rejected'
+                    ? 'отклонено'
+                    : 'одобрено'}
+              </strong>
+            </span>
+            <div className="flex gap-1.5">
+              {draft.approval_status !== 'approved' && draft.approval_status && (
+                <button
+                  type="button"
+                  onClick={() => set_draft({ ...draft, approval_status: 'approved', is_active: true })}
+                  className="rounded-pill bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white"
+                >
+                  одобрить
+                </button>
+              )}
+              {draft.approval_status !== 'pending' && (
+                <button
+                  type="button"
+                  onClick={() => set_draft({ ...draft, approval_status: 'pending' })}
+                  className="rounded-pill bg-neutral-200 px-2.5 py-1 text-[11px] font-medium text-neutral-700"
+                >
+                  на модерацию
+                </button>
+              )}
+            </div>
+          </div>
           <label className="block space-y-1">
             <span className="text-[11px] text-neutral-500">заголовок *</span>
             <input
@@ -562,5 +612,141 @@ function MediaUploadButton({
       </label>
       {err ? <p className="text-[11px] text-red-600">{err}</p> : null}
     </div>
+  );
+}
+
+function VideoGifClipPicker({
+  video_url,
+  on_updated,
+}: {
+  video_url: string;
+  on_updated: (next_url: string) => void;
+}) {
+  const [start, set_start] = useState(0);
+  const [duration, set_duration] = useState(2.5);
+  const [busy, set_busy] = useState(false);
+  const [msg, set_msg] = useState<string | null>(null);
+
+  async function apply() {
+    if (busy) return;
+    set_busy(true);
+    set_msg(null);
+    try {
+      const res = await fetch('/api/admin/promo-media', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ url: video_url, start, duration }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; url?: string; error?: string } | null;
+      if (!res.ok || !json?.url) {
+        throw new Error(json?.error || 'не удалось обновить превью');
+      }
+      on_updated(json.url);
+      set_msg('превью-GIF обновлено (15 fps)');
+    } catch (e) {
+      set_msg(e instanceof Error ? e.message : 'ошибка');
+    } finally {
+      set_busy(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl bg-neutral-50 p-2.5 space-y-2">
+      <div className="flex items-center justify-between text-[11px] text-neutral-600">
+        <span className="font-semibold text-neutral-800">отрывок превью-GIF</span>
+        <span className="tabular-nums">с {start.toFixed(1)} с · {duration} с</span>
+      </div>
+      <div className="flex items-center gap-2 text-xs">
+        <span className="w-12 text-[11px] text-neutral-500">старт</span>
+        <input
+          type="range"
+          min={0}
+          max={60}
+          step={0.5}
+          value={start}
+          onChange={(e) => set_start(Number(e.target.value))}
+          className="flex-1"
+        />
+      </div>
+      <div className="flex items-center gap-1.5">
+        {[2, 2.5, 3, 4].map((d) => (
+          <button
+            key={d}
+            type="button"
+            onClick={() => set_duration(d)}
+            className={`flex-1 rounded-lg py-1 text-[11px] font-medium ${
+              duration === d ? 'bg-neutral-900 text-white' : 'bg-white border border-neutral-200 text-neutral-700'
+            }`}
+          >
+            {d} сек
+          </button>
+        ))}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void apply()}
+          className="rounded-lg bg-accent px-3 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
+        >
+          {busy ? 'делаю…' : 'обновить'}
+        </button>
+      </div>
+      {msg ? <p className="text-[11px] text-neutral-600">{msg}</p> : null}
+    </div>
+  );
+}
+
+function PromoAnalyticsCard({ promo_id }: { promo_id: string }) {
+  const [stats, set_stats] = useState<{
+    views: number;
+    unique_views: number;
+    likes_count: number;
+    comments: { id: string }[];
+    avg_depth_pct: number;
+    skip_rate_pct: number;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`/api/promos/${encodeURIComponent(promo_id)}/engagement`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled && d) set_stats(d);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [promo_id]);
+
+  if (!stats) return null;
+
+  return (
+    <section className="rounded-2xl border border-surface bg-neutral-50 p-3 space-y-2">
+      <p className="text-xs font-semibold text-neutral-800">аналитика объявления</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="rounded-xl bg-white p-2 border border-surface">
+          <p className="text-[10px] text-neutral-500">просмотры</p>
+          <p className="text-sm font-bold tabular-nums text-neutral-900">
+            {stats.views}{' '}
+            <span className="text-[11px] font-normal text-neutral-500">({stats.unique_views} уник.)</span>
+          </p>
+        </div>
+        <div className="rounded-xl bg-white p-2 border border-surface">
+          <p className="text-[10px] text-neutral-500">глубина просмотра</p>
+          <p className="text-sm font-bold tabular-nums text-neutral-900">{stats.avg_depth_pct}%</p>
+        </div>
+        <div className="rounded-xl bg-white p-2 border border-surface">
+          <p className="text-[10px] text-neutral-500">доля пропусков</p>
+          <p className="text-sm font-bold tabular-nums text-neutral-900">{stats.skip_rate_pct}%</p>
+        </div>
+        <div className="rounded-xl bg-white p-2 border border-surface">
+          <p className="text-[10px] text-neutral-500">реакции</p>
+          <p className="text-sm font-bold tabular-nums text-neutral-900">
+            ♥ {stats.likes_count} · 💬 {stats.comments.length}
+          </p>
+        </div>
+      </div>
+    </section>
   );
 }

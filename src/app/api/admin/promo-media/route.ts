@@ -122,25 +122,77 @@ export async function POST(request: Request) {
     source_for_preview = fallback_path;
   }
 
-  // короткая гифка-превью (3 сек, 320px, 8 fps) и постер-кадр
+  // плавная гифка-превью (2.5 сек, 280px, 15 fps) и постер-кадр
+  await generate_video_previews(source_for_preview, gif_path, jpg_path, 0, 2.5);
+
+  return NextResponse.json({ ok: true, url: `/api/promo-media/${final_name}` });
+}
+
+async function generate_video_previews(
+  video_path: string,
+  gif_path: string,
+  jpg_path: string,
+  start_sec: number,
+  duration_sec: number
+) {
+  const s = Math.max(0, Number.isFinite(start_sec) ? start_sec : 0);
+  const d = Math.max(1, Math.min(5, Number.isFinite(duration_sec) ? duration_sec : 2.5));
   await Promise.all([
     run_ffmpeg([
       '-y',
-      '-i', source_for_preview,
-      '-t', '3',
-      '-vf', 'fps=8,scale=320:-2:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=96[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3',
+      '-ss', String(s),
+      '-t', String(d),
+      '-i', video_path,
+      '-vf', 'fps=15,scale=280:-2:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle',
       '-loop', '0',
       gif_path,
     ]),
     run_ffmpeg([
       '-y',
-      '-ss', '0.3',
-      '-i', source_for_preview,
+      '-ss', String(s + 0.2),
+      '-i', video_path,
       '-vframes', '1',
       '-q:v', '4',
       jpg_path,
     ]),
   ]);
+}
 
-  return NextResponse.json({ ok: true, url: `/api/promo-media/${final_name}` });
+/** пересоздать превью-гифку и постер с выбранного момента видео */
+export async function PATCH(request: Request) {
+  if (!(await designer_is_admin())) {
+    return NextResponse.json({ error: 'доступ запрещён' }, { status: 403 });
+  }
+  const body = (await request.json().catch(() => null)) as {
+    url?: string;
+    start?: number;
+    duration?: number;
+  } | null;
+
+  const url = typeof body?.url === 'string' ? body.url.trim() : '';
+  const m = /^\/api\/promo-media\/([a-zA-Z0-9_-]+)\.(mp4|webm|mov)(\?.*)?$/i.exec(url);
+  if (!m) {
+    return NextResponse.json({ error: 'некорректный адрес видео' }, { status: 400 });
+  }
+  const base = m[1];
+  const ext = m[2].toLowerCase();
+  const dir = path.join(process.cwd(), 'data', 'promo-media');
+  const video_path = path.join(dir, `${base}.${ext}`);
+  const gif_path = path.join(dir, `${base}.gif`);
+  const jpg_path = path.join(dir, `${base}.jpg`);
+
+  await generate_video_previews(
+    video_path,
+    gif_path,
+    jpg_path,
+    Number(body?.start) || 0,
+    Number(body?.duration) || 2.5
+  );
+
+  const v = Date.now().toString(36);
+  return NextResponse.json({
+    ok: true,
+    url: `/api/promo-media/${base}.${ext}?v=${v}`,
+    gif_url: `/api/promo-media/${base}.gif?v=${v}`,
+  });
 }

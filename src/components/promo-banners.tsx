@@ -27,7 +27,11 @@ export default function PromoBanners({
   on_add_promo,
   layout = 'home',
 }: props) {
-  const active = edit_mode ? promos : promos.filter((p) => p.is_active);
+  const active = edit_mode
+    ? promos
+    : promos.filter(
+        (p) => p.is_active && p.approval_status !== 'pending' && p.approval_status !== 'rejected'
+      );
   const show_stories = layout === 'home';
   const show_cards = layout === 'cards';
 
