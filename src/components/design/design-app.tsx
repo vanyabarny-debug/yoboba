@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import ContentBoard from '@/components/content/content-board';
 import ContentIdeas, { ideas_tab, useIdeasNudge } from '@/components/content/content-ideas';
-import ContentMoodboard from '@/components/content/content-moodboard';
 import ContentPool from '@/components/content/content-pool';
 import ContentStats from '@/components/content/content-stats';
 import DesignEditor from '@/components/design/design-editor';
@@ -22,7 +21,6 @@ export default function DesignApp() {
   const brandbook = view === 'brandbook';
   const ideas = view === 'ideas';
   const pool = view === 'pool';
-  const moodboard = view === 'moodboard';
   const nudge = useIdeasNudge(ideas && !doc);
 
   const tab = (active: boolean) =>
@@ -35,7 +33,7 @@ export default function DesignApp() {
       <link rel="stylesheet" href={FONTS_HREF} precedence="default" />
       {doc ? null : (
         <nav className="flex shrink-0 gap-1 overflow-x-auto px-4 py-2 text-sm [scrollbar-width:none]">
-          <Link href={pathname} className={tab(!layouts && !stats && !brandbook && !ideas && !pool && !moodboard)}>
+          <Link href={pathname} className={tab(!layouts && !stats && !brandbook && !ideas && !pool)}>
             план
           </Link>
           <Link href={`${pathname}?view=ideas`} className={ideas_tab(ideas, nudge)}>
@@ -43,9 +41,6 @@ export default function DesignApp() {
           </Link>
           <Link href={`${pathname}?view=pool`} className={tab(pool)}>
             гора
-          </Link>
-          <Link href={`${pathname}?view=moodboard`} className={tab(moodboard)}>
-            мудборд
           </Link>
           <Link href={`${pathname}?view=layouts`} className={tab(layouts)}>
             макеты
@@ -82,10 +77,6 @@ export default function DesignApp() {
       ) : ideas ? (
         <div className="flex min-h-0 flex-1 flex-col px-[var(--page-gutter,1rem)] pb-2">
           <ContentIdeas />
-        </div>
-      ) : moodboard ? (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <ContentMoodboard />
         </div>
       ) : pool ? (
         <div className="min-h-0 flex-1 overflow-y-auto px-[var(--page-gutter,1rem)]">

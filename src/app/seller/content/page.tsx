@@ -4,13 +4,12 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import ContentBoard from '@/components/content/content-board';
 import ContentIdeas, { ideas_tab, useIdeasNudge } from '@/components/content/content-ideas';
-import ContentMoodboard from '@/components/content/content-moodboard';
 import ContentPool from '@/components/content/content-pool';
 import ContentStats from '@/components/content/content-stats';
 import { clear_session } from '@/lib/demo-auth';
 import type { seller_access } from '@/lib/seller-access';
 
-type pane = 'content' | 'ideas' | 'pool' | 'moodboard' | 'stats';
+type pane = 'content' | 'ideas' | 'pool' | 'stats';
 
 export default function SellerContentPage() {
   const router = useRouter();
@@ -34,7 +33,7 @@ export default function SellerContentPage() {
         }
         set_rights(body.access);
         const want = new URLSearchParams(window.location.search).get('pane');
-        if (want === 'ideas' || want === 'pool' || want === 'moodboard' || want === 'stats') set_pane(want);
+        if (want === 'ideas' || want === 'pool' || want === 'stats') set_pane(want);
       })
       .catch(() => {});
   }, [router]);
@@ -80,22 +79,19 @@ export default function SellerContentPage() {
             {tab('content', 'контент')}
             {tab('ideas', 'идеи')}
             {tab('pool', 'гора')}
-            {tab('moodboard', 'мудборд')}
             {tab('stats', 'аналитика')}
           </nav>
         ) : null}
       </header>
       <main
         className={`min-h-0 flex-1 ${
-          pane === 'moodboard' ? 'flex flex-col' : pane === 'ideas' ? 'flex flex-col px-3 pb-2 sm:px-4' : 'overflow-y-auto px-3 sm:px-4'
+          pane === 'ideas' ? 'flex flex-col px-3 pb-2 sm:px-4' : 'overflow-y-auto px-3 sm:px-4'
         }`}
       >
         {!rights ? null : pane === 'stats' ? (
           <ContentStats />
         ) : pane === 'ideas' ? (
           <ContentIdeas />
-        ) : pane === 'moodboard' ? (
-          <ContentMoodboard />
         ) : pane === 'pool' ? (
           <ContentPool />
         ) : (

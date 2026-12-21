@@ -94,16 +94,22 @@ function ShareHelp({ flash }: { flash: (text: string) => void }) {
   const link = key ? `${window.location.origin}/api/content-plan/share?key=${key}` : '';
 
   return (
-    <div className="mt-6 rounded-2xl bg-white px-4 py-3 text-sm text-neutral-600">
+    <div className="mb-3 rounded-2xl bg-white px-4 py-2.5 text-sm text-neutral-600">
       <button
         type="button"
         onClick={() => {
           set_open(!open);
           if (!key) void load();
         }}
-        className="font-medium text-neutral-900"
+        className="flex w-full items-center justify-between gap-2 font-medium text-neutral-900"
       >
-        кидать в гору из инсты, тиктока, ютуба
+        <span className="flex items-center gap-2">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+            <path d="M12 3v12M8 7l4-4 4 4M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          делиться в гору из инсты, тиктока, ютуба
+        </span>
+        <span className="text-xs text-neutral-400">{open ? 'скрыть' : 'настроить'}</span>
       </button>
       {open ? (
         <div className="mt-3 space-y-3 leading-relaxed">
@@ -210,8 +216,8 @@ export default function ContentPool() {
         />
         {pool?.length ? <span className="text-xs tabular-nums text-neutral-400">{pool.length}</span> : null}
       </form>
-      {pool ? <PoolGrid pool={pool} on_use={(item) => void use(item)} on_delete={(item) => void drop(item)} /> : null}
       <ShareHelp flash={flash} />
+      {pool ? <PoolGrid pool={pool} on_use={(item) => void use(item)} on_delete={(item) => void drop(item)} /> : null}
       {note ? (
         <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center">
           <span className="rounded-full bg-neutral-900/90 px-4 py-2 text-sm text-white">{note}</span>
