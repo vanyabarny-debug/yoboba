@@ -550,7 +550,7 @@ function MediaUploadButton({
         {busy ? 'загружаю…' : label}
         <input
           type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+          accept="image/*,video/*,.png,.jpg,.jpeg,.webp,.gif,.mp4,.m4v,.webm,.mov"
           className="hidden"
           disabled={busy}
           onChange={(e) => {

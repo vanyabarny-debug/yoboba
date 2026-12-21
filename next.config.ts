@@ -13,7 +13,7 @@ const next_config: NextConfig = {
   // иначе 127.0.0.1 режет /_next/* и страница крутится на сплэше
   allowedDevOrigins: ['127.0.0.1', 'localhost'],
   experimental: {
-    proxyClientMaxBodySize: '20mb',
+    proxyClientMaxBodySize: '50mb',
   },
   headers: async () => [
     {
