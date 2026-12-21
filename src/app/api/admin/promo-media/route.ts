@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { NextResponse } from 'next/server';
@@ -134,10 +134,13 @@ async function generate_video_previews(
   jpg_path: string,
   start_sec: number,
   duration_sec: number
-) {
+): Promise<boolean> {
   const s = Math.max(0, Number.isFinite(start_sec) ? start_sec : 0);
   const d = Math.max(1, Math.min(5, Number.isFinite(duration_sec) ? duration_sec : 2.5));
-  await Promise.all([
+  // пишем во временные файлы: при ошибке старое превью остаётся целым
+  const gif_tmp = `${gif_path}.tmp.gif`;
+  const jpg_tmp = `${jpg_path}.tmp.jpg`;
+  const [gif_ok, jpg_ok] = await Promise.all([
     run_ffmpeg([
       '-y',
       '-ss', String(s),
@@ -145,7 +148,7 @@ async function generate_video_previews(
       '-i', video_path,
       '-vf', 'fps=15,scale=280:-2:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle',
       '-loop', '0',
-      gif_path,
+      gif_tmp,
     ]),
     run_ffmpeg([
       '-y',
@@ -153,9 +156,15 @@ async function generate_video_previews(
       '-i', video_path,
       '-vframes', '1',
       '-q:v', '4',
-      jpg_path,
+      jpg_tmp,
     ]),
   ]);
+  const gif_size = gif_ok ? (await stat(gif_tmp).catch(() => null))?.size ?? 0 : 0;
+  if (gif_size > 0) await rename(gif_tmp, gif_path);
+  else await unlink(gif_tmp).catch(() => {});
+  if (jpg_ok) await rename(jpg_tmp, jpg_path).catch(() => {});
+  else await unlink(jpg_tmp).catch(() => {});
+  return gif_size > 0;
 }
 
 /** пересоздать превью-гифку и постер с выбранного момента видео */
@@ -181,13 +190,19 @@ export async function PATCH(request: Request) {
   const gif_path = path.join(dir, `${base}.gif`);
   const jpg_path = path.join(dir, `${base}.jpg`);
 
-  await generate_video_previews(
+  const made = await generate_video_previews(
     video_path,
     gif_path,
     jpg_path,
     Number(body?.start) || 0,
     Number(body?.duration) || 2.5
   );
+  if (!made) {
+    return NextResponse.json(
+      { error: 'не получилось собрать превью — проверь, что старт меньше длины видео' },
+      { status: 422 }
+    );
+  }
 
   const v = Date.now().toString(36);
   return NextResponse.json({

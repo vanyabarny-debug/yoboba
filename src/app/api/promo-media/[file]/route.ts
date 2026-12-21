@@ -20,6 +20,9 @@ const CONTENT_TYPE: Record<string, string> = {
   mov: 'video/quicktime',
 };
 
+// превью и видео пересобираются под тем же именем — браузер должен перепроверять по ETag
+const CACHE_CONTROL = 'public, max-age=0, must-revalidate';
+
 export async function GET(
   request: Request,
   ctx: { params: Promise<{ file: string }> },
@@ -33,14 +36,31 @@ export async function GET(
   const full = path.join(process.cwd(), 'data', 'promo-media', file);
 
   let size: number;
+  let etag: string;
+  let last_modified: string;
   try {
     const info = await stat(full);
     if (!info.isFile()) {
       return NextResponse.json({ error: 'файл не найден' }, { status: 404 });
     }
     size = info.size;
+    etag = `"${info.mtimeMs.toString(36)}-${size.toString(36)}"`;
+    last_modified = info.mtime.toUTCString();
   } catch {
     return NextResponse.json({ error: 'файл не найден' }, { status: 404 });
+  }
+
+  const base_headers = {
+    'content-type': content_type,
+    'accept-ranges': 'bytes',
+    'cache-control': CACHE_CONTROL,
+    etag,
+    'last-modified': last_modified,
+  };
+
+  const if_none_match = request.headers.get('if-none-match');
+  if (if_none_match && if_none_match.split(',').some((tag) => tag.trim() === etag)) {
+    return new NextResponse(null, { status: 304, headers: base_headers });
   }
 
   const range = request.headers.get('range');
@@ -60,16 +80,13 @@ export async function GET(
         headers: { 'content-range': `bytes */${size}` },
       });
     }
-    const chunk_size = end - start + 1;
     const stream = Readable.toWeb(createReadStream(full, { start, end })) as ReadableStream;
     return new NextResponse(stream, {
       status: 206,
       headers: {
-        'content-type': content_type,
-        'content-length': String(chunk_size),
+        ...base_headers,
+        'content-length': String(end - start + 1),
         'content-range': `bytes ${start}-${end}/${size}`,
-        'accept-ranges': 'bytes',
-        'cache-control': 'public, max-age=31536000, immutable',
       },
     });
   }
@@ -77,11 +94,6 @@ export async function GET(
   const stream = Readable.toWeb(createReadStream(full)) as ReadableStream;
   return new NextResponse(stream, {
     status: 200,
-    headers: {
-      'content-type': content_type,
-      'content-length': String(size),
-      'accept-ranges': 'bytes',
-      'cache-control': 'public, max-age=31536000, immutable',
-    },
+    headers: { ...base_headers, 'content-length': String(size) },
   });
 }

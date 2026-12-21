@@ -624,8 +624,19 @@ function VideoGifClipPicker({
 }) {
   const [start, set_start] = useState(0);
   const [duration, set_duration] = useState(2.5);
+  const [video_len, set_video_len] = useState(0);
   const [busy, set_busy] = useState(false);
   const [msg, set_msg] = useState<string | null>(null);
+  const [gif_url, set_gif_url] = useState<string | null>(null);
+  const video_ref = useRef<HTMLVideoElement | null>(null);
+
+  const max_start = Math.max(0, (video_len || 60) - 1);
+
+  function seek_preview(sec: number) {
+    set_start(sec);
+    const v = video_ref.current;
+    if (v && Number.isFinite(v.duration)) v.currentTime = Math.min(sec, v.duration);
+  }
 
   async function apply() {
     if (busy) return;
@@ -638,12 +649,18 @@ function VideoGifClipPicker({
         credentials: 'same-origin',
         body: JSON.stringify({ url: video_url, start, duration }),
       });
-      const json = (await res.json().catch(() => null)) as { ok?: boolean; url?: string; error?: string } | null;
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        url?: string;
+        gif_url?: string;
+        error?: string;
+      } | null;
       if (!res.ok || !json?.url) {
         throw new Error(json?.error || 'не удалось обновить превью');
       }
       on_updated(json.url);
-      set_msg('превью-GIF обновлено (15 fps)');
+      set_gif_url(json.gif_url ?? null);
+      set_msg('готово — нажми «сохранить» внизу, чтобы превью ушло в ленту');
     } catch (e) {
       set_msg(e instanceof Error ? e.message : 'ошибка');
     } finally {
@@ -655,20 +672,46 @@ function VideoGifClipPicker({
     <div className="rounded-xl bg-neutral-50 p-2.5 space-y-2">
       <div className="flex items-center justify-between text-[11px] text-neutral-600">
         <span className="font-semibold text-neutral-800">отрывок превью-GIF</span>
-        <span className="tabular-nums">с {start.toFixed(1)} с · {duration} с</span>
+        <span className="tabular-nums">
+          с {start.toFixed(1)} с · {duration} с{video_len ? ` из ${video_len.toFixed(0)} с` : ''}
+        </span>
       </div>
-      <div className="flex items-center gap-2 text-xs">
-        <span className="w-12 text-[11px] text-neutral-500">старт</span>
-        <input
-          type="range"
-          min={0}
-          max={60}
-          step={0.5}
-          value={start}
-          onChange={(e) => set_start(Number(e.target.value))}
-          className="flex-1"
-        />
+      <div className="flex gap-2">
+        <div className="flex-1 space-y-1">
+          <p className="text-[10px] text-neutral-500">кадр старта</p>
+          <video
+            ref={video_ref}
+            src={video_url}
+            muted
+            playsInline
+            preload="metadata"
+            onLoadedMetadata={(e) => {
+              const d = e.currentTarget.duration;
+              if (Number.isFinite(d) && d > 0) set_video_len(d);
+            }}
+            className="aspect-[9/16] w-full rounded-lg bg-black object-cover"
+          />
+        </div>
+        <div className="flex-1 space-y-1">
+          <p className="text-[10px] text-neutral-500">{gif_url ? 'новое превью' : 'превью появится тут'}</p>
+          {gif_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={gif_url} alt="" className="aspect-[9/16] w-full rounded-lg bg-black object-cover" />
+          ) : (
+            <div className="aspect-[9/16] w-full rounded-lg border border-dashed border-neutral-300 bg-white" />
+          )}
+        </div>
       </div>
+      <input
+        type="range"
+        min={0}
+        max={max_start}
+        step={0.1}
+        value={Math.min(start, max_start)}
+        onChange={(e) => seek_preview(Number(e.target.value))}
+        aria-label="старт отрывка"
+        className="w-full"
+      />
       <div className="flex items-center gap-1.5">
         {[2, 2.5, 3, 4].map((d) => (
           <button
@@ -726,10 +769,10 @@ function PromoAnalyticsCard({ promo_id }: { promo_id: string }) {
       <p className="text-xs font-semibold text-neutral-800">аналитика объявления</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div className="rounded-xl bg-white p-2 border border-surface">
-          <p className="text-[10px] text-neutral-500">просмотры</p>
+          <p className="text-[10px] text-neutral-500">просмотры / людей</p>
           <p className="text-sm font-bold tabular-nums text-neutral-900">
             {stats.views}{' '}
-            <span className="text-[11px] font-normal text-neutral-500">({stats.unique_views} уник.)</span>
+            <span className="text-[11px] font-normal text-neutral-500">· {stats.unique_views} чел.</span>
           </p>
         </div>
         <div className="rounded-xl bg-white p-2 border border-surface">

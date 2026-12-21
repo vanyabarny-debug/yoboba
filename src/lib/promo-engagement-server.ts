@@ -107,14 +107,16 @@ export async function get_promo_engagement(
 
 export async function record_promo_view(
   promo_id: string,
-  visitor_id: string
+  visitor_id: string,
+  person_key?: string
 ): Promise<promo_engagement_view> {
   return enqueue(async () => {
     const book = await read_json_store<engagement_book>(STORE_KEY, {});
     const entry = sanitize_entry(book[promo_id]);
     entry.views += 1;
-    if (visitor_id && !entry.unique_viewers.includes(visitor_id)) {
-      entry.unique_viewers = [...entry.unique_viewers, visitor_id];
+    const key = person_key || visitor_id;
+    if (key && !entry.unique_viewers.includes(key)) {
+      entry.unique_viewers = [...entry.unique_viewers, key];
     }
     book[promo_id] = entry;
     await write_json_store(STORE_KEY, book);

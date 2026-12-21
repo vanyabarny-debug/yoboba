@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import {
   add_promo_comment,
@@ -6,12 +7,34 @@ import {
   record_promo_watch,
   toggle_promo_like,
 } from '@/lib/promo-engagement-server';
+import { is_supabase_configured } from '@/lib/supabase/config';
+import { create_server_client } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 function clean_id(raw: string) {
   return raw.trim().slice(0, 120);
+}
+
+/** ключ реального человека для подсчёта уникальных: аккаунт (user.id) → IP (хэш) → visitor_id */
+async function resolve_person_key(request: Request, visitor_id: string): Promise<string> {
+  if (is_supabase_configured()) {
+    try {
+      const supabase = await create_server_client();
+      const { data } = await supabase.auth.getUser();
+      if (data.user?.id) return `u:${data.user.id}`;
+    } catch {
+      /* гость без сессии */
+    }
+  }
+  const forwarded = request.headers.get('x-forwarded-for') || '';
+  const ip = (forwarded.split(',')[0] || request.headers.get('x-real-ip') || '').trim();
+  if (ip) {
+    const hash = createHash('sha256').update(ip).digest('hex').slice(0, 16);
+    return `ip:${hash}`;
+  }
+  return visitor_id ? `v:${visitor_id}` : '';
 }
 
 export async function GET(
@@ -52,7 +75,8 @@ export async function POST(
   const visitor_id = clean_id(body?.visitor_id ?? '');
 
   if (action === 'view') {
-    const data = await record_promo_view(promo_id, visitor_id);
+    const person_key = await resolve_person_key(request, visitor_id);
+    const data = await record_promo_view(promo_id, visitor_id, person_key);
     return NextResponse.json(data);
   }
   if (action === 'watch') {
