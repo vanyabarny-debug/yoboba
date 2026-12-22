@@ -246,7 +246,7 @@ export const default_menu_items: menu_item[] = [
     nutrition: { kcal: 70, protein: 2.4, fat: 3, carb: 9 },
     recommendations: ['masala-chai', 'taro'],
   }),
-  item('masala-chai', 'масала чай', 450, WARM_DRINKS_CATEGORY, `${local('masala-chai')}?v=26`, {
+  item('masala-chai', 'масала чай', 450, WARM_DRINKS_CATEGORY, `${local('masala-chai')}?v=28`, {
     composition:
       'чёрный чай, сахар тростниковый, специи (имбирь, перец чёрный, кардамон), сливки, сырная шапка, тапиока',
     volumes: vols(450, 520),
@@ -261,7 +261,7 @@ export const default_menu_items: menu_item[] = [
     hot: true,
     recommendations: ['masala-chai', 'taro'],
   }),
-  item('glintvein', 'глинтвейн', 420, WARM_DRINKS_CATEGORY, `${local('glintvein')}?v=27`, {
+  item('glintvein', 'глинтвейн', 420, WARM_DRINKS_CATEGORY, `${local('glintvein')}?v=29`, {
     composition: 'ягодный концентрат\nспеции\nапельсин\nкорица',
     volumes: vols(420, 490),
     cold: false,
