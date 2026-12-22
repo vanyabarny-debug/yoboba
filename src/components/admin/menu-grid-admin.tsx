@@ -8,7 +8,7 @@ import { menu_item_has_badge } from '@/lib/menu-badge';
 import edit_pencil from '@/components/admin/edit-pencil';
 import ProductPhotoPicker from '@/components/admin/product-photo-picker';
 import { desktop_category_heading_offset } from '@/components/menu-grid';
-import { get_category_heading_style, subscribe_menu_store } from '@/lib/menu-store';
+import { get_category_heading_style, move_menu_item, subscribe_menu_store } from '@/lib/menu-store';
 import { item_in_category } from '@/lib/menu-item-categories';
 import { category_heading_class_name } from '@/lib/heading-style';
 
@@ -58,11 +58,25 @@ function visibility_eye({ open }: { open: boolean }) {
 
 function AdminDishCard({
   item,
+  category,
+  is_dragging,
+  is_drop_target,
+  on_drag_start,
+  on_drag_over,
+  on_drop,
+  on_drag_end,
   on_item_click,
   on_update_item,
   on_delete_item,
 }: {
   item: menu_item;
+  category: string;
+  is_dragging: boolean;
+  is_drop_target: boolean;
+  on_drag_start: (item_id: string, category: string) => void;
+  on_drag_over: (item_id: string, category: string) => void;
+  on_drop: (item_id: string, category: string) => void;
+  on_drag_end: () => void;
   on_item_click: (item: menu_item) => void;
   on_update_item: (item: menu_item) => void;
   on_delete_item: (id: string) => void;
@@ -91,11 +105,34 @@ function AdminDishCard({
     set_editing_price(false);
   }
 
+  const can_drag = !editing_name && !editing_price;
+
   return (
     <div
-      className={`group relative flex h-full w-full flex-col items-center text-center ${
-        !item.is_available ? 'opacity-50' : ''
-      }`}
+      draggable={can_drag}
+      onDragStart={(e) => {
+        if (!can_drag) return;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', item.id);
+        on_drag_start(item.id, category);
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = 'move';
+        on_drag_over(item.id, category);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        on_drop(item.id, category);
+      }}
+      onDragEnd={on_drag_end}
+      className={`group relative flex h-full w-full flex-col items-center text-center transition-all ${
+        can_drag ? 'cursor-grab active:cursor-grabbing' : ''
+      } ${!item.is_available ? 'opacity-50' : ''} ${
+        is_dragging ? 'opacity-35 scale-95' : ''
+      } ${is_drop_target ? 'ring-2 ring-accent rounded-card' : ''}`}
     >
       <div className="flex h-full w-full flex-col items-center text-center">
         <div className="relative w-full mb-2">
@@ -258,11 +295,37 @@ export default function MenuGridAdmin({
   on_delete_item,
 }: props) {
   const [, set_tick] = useState(0);
+  const [dragging, set_dragging] = useState<{ id: string; category: string } | null>(null);
+  const [over_item, set_over_item] = useState<{ id: string; category: string } | null>(null);
+  const [over_category, set_over_category] = useState<string | null>(null);
+
   useEffect(() => subscribe_menu_store(() => set_tick((t) => t + 1)), []);
+
+  function clear_drag() {
+    set_dragging(null);
+    set_over_item(null);
+    set_over_category(null);
+  }
+
+  function handle_drop_on_item(target_id: string, target_category: string) {
+    if (!dragging) return;
+    if (dragging.id !== target_id || dragging.category !== target_category) {
+      move_menu_item(dragging.id, dragging.category, target_category, target_id);
+    }
+    clear_drag();
+  }
+
+  function handle_drop_on_category(target_category: string) {
+    if (!dragging) return;
+    move_menu_item(dragging.id, dragging.category, target_category, null);
+    clear_drag();
+  }
 
   const visible_categories = active_category
     ? [active_category]
-    : categories.filter((cat) => items.some((i) => item_in_category(i, cat)));
+    : dragging
+      ? categories
+      : categories.filter((cat) => items.some((i) => item_in_category(i, cat)));
 
   if (visible_categories.length === 0) {
     return (
@@ -278,12 +341,27 @@ export default function MenuGridAdmin({
         const cat_items = items.filter((i) => item_in_category(i, category));
         const desktop_cells = pad_row(cat_items);
         const heading_style = get_category_heading_style(category);
+        const is_cat_over = Boolean(dragging && over_category === category);
 
         return (
           <section
             key={category}
             id={`cat-${encodeURIComponent(category)}`}
-            className="scroll-mt-36 sm:scroll-mt-40"
+            onDragOver={(e) => {
+              if (!dragging) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'move';
+              if (over_category !== category) set_over_category(category);
+              if (over_item && over_item.category !== category) set_over_item(null);
+            }}
+            onDrop={(e) => {
+              if (!dragging) return;
+              e.preventDefault();
+              handle_drop_on_category(category);
+            }}
+            className={`scroll-mt-36 sm:scroll-mt-40 rounded-2xl transition-colors ${
+              is_cat_over ? 'ring-2 ring-accent/50 bg-accent/5 p-2 -m-2' : ''
+            }`}
           >
             {!active_category && (
               <div className="flex items-center justify-between mb-4 sm:mb-5">
@@ -312,23 +390,47 @@ export default function MenuGridAdmin({
               </div>
             )}
 
-            <div className="grid grid-cols-2 min-[1024px]:grid-cols-4 gap-2 gap-y-5">
-              {cat_items.map((item) => (
-                <div key={item.id} className="min-w-0">
-                  {createElement(AdminDishCard, {
-                    item,
-                    on_item_click,
-                    on_update_item,
-                    on_delete_item,
-                  })}
-                </div>
-              ))}
-              {desktop_cells.slice(cat_items.length).map((_, idx) => (
-                <div key={`empty-${category}-${idx}`} className="hidden min-[1024px]:block">
-                  {empty_cell(`empty-${category}-${idx}`)}
-                </div>
-              ))}
-            </div>
+            {cat_items.length === 0 ? (
+              <div className="rounded-card border-2 border-dashed border-neutral-200 py-8 text-center text-xs text-neutral-400">
+                перетащи напиток сюда
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 min-[1024px]:grid-cols-4 gap-2 gap-y-5">
+                {cat_items.map((item) => (
+                  <div key={item.id} className="min-w-0">
+                    {createElement(AdminDishCard, {
+                      item,
+                      category,
+                      is_dragging: dragging?.id === item.id && dragging?.category === category,
+                      is_drop_target:
+                        over_item?.id === item.id &&
+                        over_item?.category === category &&
+                        dragging?.id !== item.id,
+                      on_drag_start: (id, cat) => {
+                        set_dragging({ id, category: cat });
+                        set_over_category(cat);
+                      },
+                      on_drag_over: (id, cat) => {
+                        if (over_item?.id !== id || over_item?.category !== cat) {
+                          set_over_item({ id, category: cat });
+                        }
+                        if (over_category !== cat) set_over_category(cat);
+                      },
+                      on_drop: handle_drop_on_item,
+                      on_drag_end: clear_drag,
+                      on_item_click,
+                      on_update_item,
+                      on_delete_item,
+                    })}
+                  </div>
+                ))}
+                {desktop_cells.slice(cat_items.length).map((_, idx) => (
+                  <div key={`empty-${category}-${idx}`} className="hidden min-[1024px]:block">
+                    {empty_cell(`empty-${category}-${idx}`)}
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         );
       })}

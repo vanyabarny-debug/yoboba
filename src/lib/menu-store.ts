@@ -1020,6 +1020,51 @@ export function upsert_menu_item(data: menu_item) {
   save_menu_store(store, [next.id]);
 }
 
+export function move_menu_item(
+  item_id: string,
+  from_category: string,
+  to_category: string,
+  before_item_id?: string | null
+) {
+  const store = get_menu_store();
+  const idx = store.items.findIndex((i) => i.id === item_id);
+  if (idx < 0) return;
+  const orig_target_idx =
+    before_item_id && before_item_id !== item_id
+      ? store.items.findIndex((i) => i.id === before_item_id)
+      : -1;
+
+  let item = store.items[idx];
+  if (from_category !== to_category) {
+    const cats = item_categories(item).filter((c) => c !== from_category);
+    if (!cats.includes(to_category)) cats.push(to_category);
+    item = set_item_categories(item, cats);
+    if (!store.categories.includes(to_category)) {
+      store.categories = [...store.categories, to_category];
+    }
+  }
+
+  const rest = store.items.filter((i) => i.id !== item_id);
+  let insert_at = rest.length;
+  if (before_item_id && before_item_id !== item_id) {
+    const target_idx = rest.findIndex((i) => i.id === before_item_id);
+    if (target_idx >= 0) {
+      const moving_forward = from_category === to_category && orig_target_idx >= 0 && idx < orig_target_idx;
+      insert_at = moving_forward ? target_idx + 1 : target_idx;
+    }
+  } else {
+    let last_in_cat = -1;
+    for (let i = 0; i < rest.length; i++) {
+      if (item_in_category(rest[i], to_category)) last_in_cat = i;
+    }
+    if (last_in_cat >= 0) insert_at = last_in_cat + 1;
+  }
+
+  rest.splice(insert_at, 0, item);
+  store.items = rest;
+  save_menu_store(store);
+}
+
 export function delete_menu_item(id: string) {
   const store = get_menu_store();
   // Не удаляем карточку физически: фото, состав и история должны остаться в админке.
