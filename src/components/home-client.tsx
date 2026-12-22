@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { create_client } from '@/lib/supabase/client';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { holiday_offer_live } from '@/lib/holiday-offer';
+import { optimized_image_url } from '@/lib/optimized-image';
 import MenuGrid from '@/components/menu-grid';
 import MenuGridAdmin from '@/components/admin/menu-grid-admin';
 import ProductDrawer from '@/components/product-drawer';
@@ -1710,8 +1711,10 @@ export default function HomeClient({
             className="group relative flex items-center gap-3.5 overflow-hidden rounded-2xl bg-gradient-to-r from-[#b41319] via-[#cf1c22] to-[#980e14] px-3.5 py-3 text-white shadow-[0_8px_22px_rgba(193,24,29,0.28)] ring-1 ring-white/15"
           >
             <img
-              src="/images/promos/promo-ny.png?v=1"
+              src={optimized_image_url('/images/promos/promo-ny.png?v=1', 128)}
               alt=""
+              loading="lazy"
+              decoding="async"
               className="h-16 w-12 shrink-0 rounded-xl object-cover object-top shadow-sm ring-1 ring-white/20"
             />
             <span className="min-w-0 flex-1">
