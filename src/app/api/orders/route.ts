@@ -14,6 +14,7 @@ import { load_active_orders, load_menu_map } from '@/lib/kitchen-server';
 import { parse_combo_order_fields } from '@/lib/combo';
 import type { order_item } from '@/lib/types';
 import { guest_line_price } from '@/lib/student-discount';
+import { parse_cheese_cap } from '@/lib/cheese-cap';
 import { current_frost_discount } from '@/lib/frost-server';
 import { read_student_status } from '@/lib/student-server';
 import {
@@ -171,6 +172,7 @@ export async function POST(request: Request) {
       quantity: i.quantity,
       ...(typeof i.volume === 'string' && /^\d+$/.test(i.volume) ? { volume: i.volume } : {}),
       ...(i.temp === 'cold' || i.temp === 'hot' ? { temp: i.temp } : {}),
+      ...(parse_cheese_cap(i.cheese_cap) ? { cheese_cap: parse_cheese_cap(i.cheese_cap) } : {}),
       ...combo,
       price: guest_line_price(
         Number(i.price) || 0,

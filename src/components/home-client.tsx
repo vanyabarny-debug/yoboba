@@ -272,6 +272,7 @@ function gift_items_from_lines(lines: cart_line[]): order_item[] {
     if (l.volume) bits.push(`${l.volume} мл`);
     if (l.temp) bits.push(drink_temp_label(l.temp));
     if (l.topping && l.topping > 0) bits.push(`топ. ×${l.topping}`);
+    if (l.cheese_cap && l.cheese_cap > 0) bits.push(l.cheese_cap > 1 ? `+шапка ×${l.cheese_cap}` : '+шапка');
     if (l.combo_picks?.length) bits.push(format_combo_picks(l.combo_picks));
     return {
       menu_id: l.item.id,
@@ -280,6 +281,7 @@ function gift_items_from_lines(lines: cart_line[]): order_item[] {
       quantity: l.quantity,
       ...(l.volume ? { volume: l.volume } : {}),
       ...(l.temp ? { temp: l.temp } : {}),
+      ...(l.cheese_cap ? { cheese_cap: l.cheese_cap } : {}),
       ...(l.combo_picks?.length ? { combo_picks: l.combo_picks } : {}),
       ...(l.combo_components?.length ? { combo_components: l.combo_components } : {}),
     };
@@ -598,6 +600,7 @@ export default function HomeClient({
       ];
       if (l.volume) bits.push(`${l.volume} мл`);
       if (l.temp) bits.push(drink_temp_label(l.temp));
+      if (l.cheese_cap && l.cheese_cap > 0) bits.push(l.cheese_cap > 1 ? `+шапка ×${l.cheese_cap}` : '+шапка');
       return {
         menu_id: l.item.id,
         name: bits.join(' · '),
@@ -605,6 +608,7 @@ export default function HomeClient({
         quantity: l.quantity,
         ...(l.volume ? { volume: l.volume } : {}),
         ...(l.temp ? { temp: l.temp } : {}),
+        ...(l.cheese_cap ? { cheese_cap: l.cheese_cap } : {}),
         ...(l.combo_picks?.length ? { combo_picks: l.combo_picks } : {}),
         ...(l.combo_components?.length ? { combo_components: l.combo_components } : {}),
       };
