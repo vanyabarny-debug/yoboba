@@ -24,7 +24,8 @@ import { configured_unit_price, get_topping_name } from '@/lib/product-details';
 import { drink_temp_label, type drink_temp } from '@/components/menu-temp-marks';
 import { format_combo_picks } from '@/lib/combo';
 import type { order_combo_component, store_spot } from '@/lib/types';
-import { STUDENT_DISCOUNT_LABEL, student_line_price } from '@/lib/student-discount';
+import { STUDENT_DISCOUNT_LABEL, STUDENT_DISCOUNT_PCT, frost_applies_to, guest_line_price } from '@/lib/student-discount';
+import { useFrostDiscount } from '@/lib/frost-client';
 
 export type cart_line = {
   item: menu_item;
@@ -51,8 +52,8 @@ export function cart_line_unit_price(line: cart_line): number {
   return configured_unit_price(line.item, line.volume, line.topping ?? 0);
 }
 
-export function cart_line_pay_price(line: cart_line, student_verified = false): number {
-  return student_line_price(cart_line_unit_price(line), line.item, student_verified);
+export function cart_line_pay_price(line: cart_line, student_verified = false, frost_pct = 0): number {
+  return guest_line_price(cart_line_unit_price(line), line.item, student_verified, frost_pct);
 }
 
 export function cart_line_key(line: cart_line, index: number) {
@@ -120,6 +121,7 @@ export default function CartDrawer({
   on_as_gift_change,
   student_verified = false,
 }: props) {
+  const frost_pct = useFrostDiscount();
   const [sheet_visible, set_sheet_visible] = useState(false);
   const [sheet_open, set_sheet_open] = useState(false);
   const [clearing, set_clearing] = useState(false);
@@ -174,7 +176,8 @@ export default function CartDrawer({
 
   if (!sheet_visible && !open) return null;
 
-  const total = lines.reduce((s, l) => s + cart_line_pay_price(l, student_verified) * l.quantity, 0);
+  const total = lines.reduce((s, l) => s + cart_line_pay_price(l, student_verified, frost_pct) * l.quantity, 0);
+  const frost_line = frost_pct > 0 && lines.some((l) => frost_applies_to(l.item));
   const count = lines.reduce((s, l) => s + l.quantity, 0);
   const can_redeem = bonus >= FREE_DRINK_BONUS_THRESHOLD;
   const redeem_on = redeem_bonus && can_redeem;
@@ -281,7 +284,7 @@ export default function CartDrawer({
               <div className="space-y-2">
               {lines.map((line, index) => {
                 const key = cart_line_key(line, index);
-                const unit = cart_line_pay_price(line, student_verified);
+                const unit = cart_line_pay_price(line, student_verified, frost_pct);
                 const full = cart_line_unit_price(line);
                 const volume_label = line.volume ? `${line.volume} мл` : null;
                 const temp_label = drink_temp_label(line.temp);
@@ -325,7 +328,7 @@ export default function CartDrawer({
                     <div className="border-t border-[#f0f0f2] mt-3 pt-3 flex items-center justify-between gap-3">
                       <p className="text-[17px] font-bold font-mono tabular-nums text-neutral-900">
                         {format_price(unit * line.quantity)} ₽
-                        {student_verified && unit < full ? (
+                        {unit < full ? (
                           <span className="ml-2 text-xs font-medium text-neutral-400 line-through">
                             {format_price(full * line.quantity)} ₽
                           </span>
@@ -492,7 +495,11 @@ export default function CartDrawer({
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-neutral-500">
-                      {student_verified ? STUDENT_DISCOUNT_LABEL : format_positions(count)}
+                      {frost_line && (!student_verified || frost_pct > STUDENT_DISCOUNT_PCT)
+                        ? `морозная скидка −${frost_pct}%`
+                        : student_verified
+                          ? STUDENT_DISCOUNT_LABEL
+                          : format_positions(count)}
                     </span>
                     <span className="font-semibold font-mono tabular-nums text-neutral-900">
                       {format_price(pay_total)} ₽

@@ -20,7 +20,8 @@ import { subscribe_site_content_store } from '@/lib/site-content-store';
 import { DRAWER_CLOSE_BTN_CLASS, DRAWER_INLINE_CLOSE_BTN_CLASS } from '@/lib/drawer-ui';
 import { useSheetSwipe } from '@/lib/use-sheet-swipe';
 import { item_has_toppings, item_has_volumes } from '@/lib/cart-summary';
-import { STUDENT_DISCOUNT_LABEL, student_line_price } from '@/lib/student-discount';
+import { STUDENT_DISCOUNT_LABEL, STUDENT_DISCOUNT_PCT, frost_applies_to, guest_line_price } from '@/lib/student-discount';
+import { FROST_BLUE, useFrostDiscount } from '@/lib/frost-client';
 import menu_temp_marks, { drink_temps, menu_temp_choice, type drink_temp } from '@/components/menu-temp-marks';
 import {
   format_stock_left,
@@ -74,7 +75,7 @@ function default_card_state(item?: menu_item | null, temp?: drink_temp): card_st
 const drawer_plain_photos: Record<string, string> = {
   'синнабон попкорн': '/images/menu/cinnabon-popcorn-plain.png?v=1',
   'масала чай': '/images/menu/masala-chai-plain.png?v=1',
-  глинтвейн: '/images/menu/glintvein-plain.png?v=1',
+  'глинтвейн бабл': '/images/menu/glintvein-plain.png?v=1',
 };
 
 function with_drawer_photo(item: menu_item): menu_item {
@@ -269,13 +270,25 @@ export default function ProductDrawer({
     if (!active_item) return 0;
     return configured_unit_price(active_item, volume_used, topping_used);
   }, [active_item, volume_used, topping_used, topping_price, meta_tick]);
-  const unit_price = student_line_price(
+  const frost_pct = useFrostDiscount();
+  const unit_price = guest_line_price(
     full_unit,
     active_item || { category: null, id: null },
-    student_verified
+    student_verified,
+    frost_pct
   );
 
   const total_price = unit_price * qty;
+  const frost_wins =
+    frost_pct > 0 &&
+    frost_applies_to(active_item || {}) &&
+    (!student_verified || frost_pct > STUDENT_DISCOUNT_PCT);
+  const discount_label =
+    unit_price < full_unit
+      ? frost_wins
+        ? { text: `морозная скидка −${frost_pct}% · было ${full_unit * qty} ₽`, color: FROST_BLUE }
+        : { text: STUDENT_DISCOUNT_LABEL, color: 'var(--color-accent)' }
+      : null;
 
   const composition = useMemo(
     () => (active_item ? get_composition(active_item) : []),
@@ -632,9 +645,9 @@ export default function ProductDrawer({
                     </span>
                   </button>
                 </div>
-                {student_verified && unit_price < full_unit ? (
-                  <p className="text-center text-[12px] font-medium text-accent">
-                    {STUDENT_DISCOUNT_LABEL}
+                {discount_label ? (
+                  <p className="text-center text-[12px] font-medium" style={{ color: discount_label.color }}>
+                    {discount_label.text}
                   </p>
                 ) : null}
               </div>
@@ -678,9 +691,9 @@ export default function ProductDrawer({
                 >
                   {is_cart_edit ? 'сохранить' : 'в корзину'} · {total_price} ₽
                 </button>
-                {student_verified && unit_price < full_unit ? (
-                  <p className="mt-2 text-center text-[12px] font-medium text-accent">
-                    {STUDENT_DISCOUNT_LABEL}
+                {discount_label ? (
+                  <p className="mt-2 text-center text-[12px] font-medium" style={{ color: discount_label.color }}>
+                    {discount_label.text}
                   </p>
                 ) : null}
               </div>

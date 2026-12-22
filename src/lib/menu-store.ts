@@ -12,7 +12,9 @@ import {
 
 export const store_version = 119;
 
-const coffee_item_ids = new Set(['americano', 'cappuccino', 'latte']);
+const coffee_item_ids = new Set(['americano', 'cappuccino', 'latte', 'glintvein-classic', 'kakao-classic']);
+/** по названию узнаём только классический кофе: «глинтвейн» и «какао» есть и среди бабл-напитков */
+const coffee_name_match_ids = new Set(['americano', 'cappuccino', 'latte']);
 
 export const WARM_DRINKS_CATEGORY = 'тёплые напитки';
 export const CLASSIC_CATEGORY = 'классика';
@@ -41,6 +43,7 @@ export const retired_item_ids = new Set([
   'subzero',
   'tropichesky-limonad',
   'glintvein',
+  'kakao',
   ...dropped_menu_item_ids,
   ...iced_only_ids,
   ...dual_temp_led_ids,
@@ -369,29 +372,45 @@ export const default_menu_items: menu_item[] = [
     recommendations: [],
     badge: { text: 'месяца' },
   }),
-  item('americano', 'американо', 220, COFFEE_CATEGORY, '', {
+  item('americano', 'американо', 220, COFFEE_CATEGORY, `${local('coffee-open')}?v=1`, {
     composition: 'эспрессо\nвода\nсироп — доплата',
-    volumes: [{ ml: 300, add: 0 }],
+    volumes: [{ ml: 330, add: 0 }],
     has_toppings: true,
     cold: false,
     hot: true,
     recommendations: ['cappuccino', 'latte'],
   }),
-  item('cappuccino', 'капучино', 270, COFFEE_CATEGORY, '', {
+  item('cappuccino', 'капучино', 250, COFFEE_CATEGORY, `${local('coffee-open')}?v=1`, {
     composition: 'эспрессо\nмолоко\nпенка\nсироп — доплата',
-    volumes: [{ ml: 300, add: 0 }],
+    volumes: [{ ml: 330, add: 0 }],
     has_toppings: true,
     cold: false,
     hot: true,
     recommendations: ['americano', 'latte'],
   }),
-  item('latte', 'латте', 290, COFFEE_CATEGORY, '', {
+  item('latte', 'латте', 270, COFFEE_CATEGORY, `${local('coffee-cup')}?v=1`, {
     composition: 'эспрессо\nмолоко\nсироп — доплата',
-    volumes: [{ ml: 300, add: 0 }],
+    volumes: [{ ml: 330, add: 0 }],
     has_toppings: true,
     cold: false,
     hot: true,
     recommendations: ['cappuccino', 'americano'],
+  }),
+  item('glintvein-classic', 'глинтвейн', 250, COFFEE_CATEGORY, `${local('coffee-cup')}?v=1`, {
+    composition: 'сок\nспеции',
+    volumes: [{ ml: 330, add: 0 }],
+    has_toppings: false,
+    cold: false,
+    hot: true,
+    recommendations: ['kakao-classic', 'americano'],
+  }),
+  item('kakao-classic', 'какао', 280, COFFEE_CATEGORY, `${local('coffee-cup')}?v=1`, {
+    composition: 'молоко\nкакао',
+    volumes: [{ ml: 330, add: 0 }],
+    has_toppings: false,
+    cold: false,
+    hot: true,
+    recommendations: ['glintvein-classic', 'latte'],
   }),
   item('combo-dabl-drop', 'двойной', 719, 'комбо', local('combo-dabl-drop'), {
     composition: '2 напитка 500 мл на выбор',
@@ -662,12 +681,12 @@ export function merge_menu_item_catalog(items: menu_item[], removed_ids: Iterabl
     const fallback = find_default_item(raw, by_id, by_name);
     if (!fallback) return raw;
     const item = fold_legacy_categories(raw);
-    const coffee_sku = coffee_item_ids.has(item.id) || coffee_item_ids.has(fallback.id);
+    const coffee_sku = coffee_item_ids.has(item.id) || coffee_name_match_ids.has(fallback.id);
     return {
       ...item,
       category: coffee_sku ? COFFEE_CATEGORY : item.category,
       categories: coffee_sku ? [COFFEE_CATEGORY] : item.categories,
-      image_url: coffee_sku ? '' : item.image_url,
+      image_url: coffee_sku ? fallback.image_url : item.image_url,
       price: typeof item.price === 'number' && Number.isFinite(item.price) ? item.price : fallback.price,
       volumes: coffee_sku ? fallback.volumes : item.volumes?.length ? item.volumes : fallback.volumes,
       has_toppings: coffee_sku

@@ -93,6 +93,16 @@ export default function NewsTickerEditSheet({
         }}
         className="space-y-4"
       >
+        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-neutral-50 px-3.5 py-2.5">
+          <span className="text-sm font-medium text-neutral-800">показывать на сайте</span>
+          <input
+            type="checkbox"
+            checked={Boolean(draft.visible)}
+            onChange={(e) => set_draft({ ...draft, visible: e.target.checked })}
+            className="h-4 w-4 accent-[var(--color-accent)]"
+          />
+        </label>
+
         <label className="block space-y-1">
           <span className="text-[11px] font-medium text-neutral-500">текст</span>
           <textarea

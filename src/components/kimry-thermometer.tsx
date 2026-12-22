@@ -2,13 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import BrandWordmark from '@/components/brand-wordmark';
-
-type weather_data = {
-  ok: boolean;
-  city: string;
-  temp: number | null;
-  discount: number;
-};
+import { FROST_BLUE, useFrost } from '@/lib/frost-client';
 
 /** углы крупных делений на фото циферблата (по часовой от «12 часов»), шкала слегка неравномерная */
 const SCALE: [number, number][] = [
@@ -97,9 +91,8 @@ function ThermometerDial({
         style={{
           left: `${HUB_X * 100}%`,
           top: '41%',
-          background: discount > 0 ? '#ff6b6b' : 'rgba(255,255,255,0.88)',
+          background: discount > 0 ? FROST_BLUE : 'rgba(255,255,255,0.88)',
           color: discount > 0 ? '#fff' : '#4a5868',
-          boxShadow: '0 2px 6px rgba(0,0,0,0.18)',
         }}
       >
         {loading ? '…' : discount > 0 ? `−${discount}%` : '0%'}
@@ -144,6 +137,17 @@ function ThermometerDial({
             transition: 'transform 1.6s cubic-bezier(0.34, 1.45, 0.5, 1)',
           }}
         >
+          {/* живое покачивание стрелки, как у настоящего стрелочного термометра */}
+          <g
+            style={
+              hero
+                ? {
+                    transformOrigin: `${HUB_X * 655}px ${HUB_Y * 655}px`,
+                    animation: 'kimry-needle-sway 3.2s ease-in-out 1.8s infinite',
+                  }
+                : undefined
+            }
+          >
           <g transform="translate(-6 9)" opacity="0.32" filter={`url(#${uid}-shadow)`}>
             <path
               d={`M ${HUB_X * 655} ${HUB_Y * 655 - NEEDLE_LEN * 655} L ${HUB_X * 655 + 9} ${HUB_Y * 655} L ${HUB_X * 655} ${HUB_Y * 655 + 22} L ${HUB_X * 655 - 9} ${HUB_Y * 655} Z`}
@@ -156,6 +160,7 @@ function ThermometerDial({
             stroke="#0a2a66"
             strokeWidth="1.5"
           />
+          </g>
         </g>
         <circle
           cx={HUB_X * 655 - 4}
@@ -180,38 +185,21 @@ function ThermometerDial({
 }
 
 export default function KimryThermometer() {
-  const [data, set_data] = useState<weather_data | null>(null);
+  const frost = useFrost();
   const [open, set_open] = useState(false);
-  // стрелка стартует с нуля и доезжает до реальной температуры
+  // стрелка стартует с нуля и доезжает до реальной температуры уже в открытом термометре
   const [angle, set_angle] = useState(SCALE[5][1]);
 
   useEffect(() => {
-    let alive = true;
-    function load() {
-      fetch('/api/weather/kimry')
-        .then((r) => r.json())
-        .then((json: weather_data) => {
-          if (!alive) return;
-          set_data(json);
-          if (typeof json.temp === 'number') {
-            const target = temp_to_angle(json.temp);
-            window.setTimeout(() => alive && set_angle(target), 250);
-          }
-        })
-        .catch(() => {
-          if (alive) set_data({ ok: false, city: 'Кимры', temp: null, discount: 0 });
-        });
-    }
-    load();
-    const id = window.setInterval(load, 10 * 60 * 1000);
-    return () => {
-      alive = false;
-      window.clearInterval(id);
-    };
-  }, []);
+    if (!open || frost.temp === null) return;
+    const target = temp_to_angle(frost.temp);
+    const timer = window.setTimeout(() => set_angle(target), 250);
+    return () => window.clearTimeout(timer);
+  }, [open, frost.temp]);
 
   useEffect(() => {
     function on_open() {
+      set_angle(SCALE[5][1]);
       set_open(true);
     }
     window.addEventListener('yoboba:open-thermometer', on_open);
@@ -232,36 +220,12 @@ export default function KimryThermometer() {
     };
   }, [open]);
 
-  const temp = data?.temp ?? null;
-  const discount = data?.discount ?? 0;
+  const temp = frost.temp;
+  const discount = frost.discount;
+  const loading = frost.loading;
 
   return (
     <>
-      {/* Десктоп: плавающий термометр внизу слева */}
-      <div className="fixed z-40 hidden min-[1024px]:block left-6 bottom-6">
-        <button
-          type="button"
-          onClick={() => set_open(true)}
-          aria-expanded={open}
-          aria-label={
-            temp === null
-              ? 'погода в Кимрах'
-              : `в Кимрах ${format_temp(temp)}, морозная скидка ${discount}%`
-          }
-          className="group flex flex-col items-center gap-0.5 bg-transparent p-0"
-        >
-          <ThermometerDial
-            uid="kimry-mini"
-            angle={angle}
-            discount={discount}
-            loading={data === null}
-          />
-          <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[13px] font-bold text-neutral-700 shadow-sm backdrop-blur">
-            погода в кимрах
-          </span>
-        </button>
-      </div>
-
       {open ? (
         <div
           role="dialog"
@@ -278,6 +242,12 @@ export default function KimryThermometer() {
             @keyframes kimry-frost-pulse {
               0%, 100% { opacity: 0.55; transform: scale(1); }
               50% { opacity: 0.85; transform: scale(1.06); }
+            }
+            @keyframes kimry-needle-sway {
+              0%, 100% { transform: rotate(0deg); }
+              22% { transform: rotate(1.6deg); }
+              48% { transform: rotate(-1.1deg); }
+              72% { transform: rotate(0.7deg); }
             }
           `}</style>
 
@@ -348,14 +318,14 @@ export default function KimryThermometer() {
                 uid="kimry-hero"
                 angle={angle}
                 discount={discount}
-                loading={data === null}
+                loading={loading}
                 hero
               />
             </div>
 
             <p className="mt-6 text-3xl sm:text-4xl font-extrabold leading-tight text-white tabular-nums">
               {temp === null ? (
-                data === null ? (
+                loading ? (
                   '…'
                 ) : (
                   'погода недоступна'
@@ -364,11 +334,16 @@ export default function KimryThermometer() {
                 <>
                   {format_temp(temp)}
                   {discount > 0 ? (
-                    <span className="ml-2 text-[#ff6b6b]">−{discount}%</span>
+                    <span className="ml-2" style={{ color: '#7cc0ff' }}>−{discount}%</span>
                   ) : null}
                 </>
               )}
             </p>
+            {frost.preview ? (
+              <p className="mt-2 rounded-pill bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-sky-100">
+                имитация погоды · ?frost=off чтобы выключить
+              </p>
+            ) : null}
 
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-white/80">
               каждый градус мороза — 1% скидки, до −30°. ниже −30° — сразу{' '}

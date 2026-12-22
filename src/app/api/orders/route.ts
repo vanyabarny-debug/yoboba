@@ -13,7 +13,8 @@ import { is_pickup_feasible } from '@/lib/kitchen-queue';
 import { load_active_orders, load_menu_map } from '@/lib/kitchen-server';
 import { parse_combo_order_fields } from '@/lib/combo';
 import type { order_item } from '@/lib/types';
-import { student_line_price } from '@/lib/student-discount';
+import { guest_line_price } from '@/lib/student-discount';
+import { current_frost_discount } from '@/lib/frost-server';
 import { read_student_status } from '@/lib/student-server';
 import {
   assert_order_stock,
@@ -160,6 +161,7 @@ export async function POST(request: Request) {
   }
 
   const student = await read_student_status({ user_id: user.id, phone: profile_phone });
+  const frost_pct = await current_frost_discount();
   const priced_items: order_item[] = items.map((i) => {
     const menu = menu_by_id.get(i.menu_id);
     const combo = parse_combo_order_fields(i);
@@ -170,10 +172,11 @@ export async function POST(request: Request) {
       ...(typeof i.volume === 'string' && /^\d+$/.test(i.volume) ? { volume: i.volume } : {}),
       ...(i.temp === 'cold' || i.temp === 'hot' ? { temp: i.temp } : {}),
       ...combo,
-      price: student_line_price(
+      price: guest_line_price(
         Number(i.price) || 0,
-        { category: menu?.category, menu_id: i.menu_id },
-        student.student_verified
+        { category: menu?.category, menu_id: i.menu_id, name: menu?.name ?? i.name },
+        student.student_verified,
+        frost_pct
       ),
     };
   });

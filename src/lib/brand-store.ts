@@ -78,6 +78,11 @@ export type brand_settings = {
   item_title_weight: number;
   item_price_size: number;
   item_price_weight: number;
+  /** фон плашки «кофе от 220 ₽» и его кроп (позиция X/Y в %, масштаб 1..2.5) */
+  coffee_banner_bg?: string;
+  coffee_banner_pos_x?: number;
+  coffee_banner_pos_y?: number;
+  coffee_banner_zoom?: number;
 };
 
 function emit_update() {
@@ -234,6 +239,16 @@ function normalize_settings(parsed: Partial<brand_settings>): brand_settings {
     item_title_weight: normalize_weight(parsed.item_title_weight, defaults.item_title_weight),
     item_price_size: normalize_px(parsed.item_price_size, defaults.item_price_size, 12, 24),
     item_price_weight: normalize_weight(parsed.item_price_weight, defaults.item_price_weight),
+    coffee_banner_bg: typeof parsed.coffee_banner_bg === 'string' && parsed.coffee_banner_bg.trim()
+      ? parsed.coffee_banner_bg.trim()
+      : undefined,
+    coffee_banner_pos_x: normalize_px(parsed.coffee_banner_pos_x, 50, 0, 100),
+    coffee_banner_pos_y: normalize_px(parsed.coffee_banner_pos_y, 50, 0, 100),
+    coffee_banner_zoom: (() => {
+      const n = typeof parsed.coffee_banner_zoom === 'number' ? parsed.coffee_banner_zoom : Number(parsed.coffee_banner_zoom);
+      if (!Number.isFinite(n)) return 1;
+      return Math.min(2.5, Math.max(1, Math.round(n * 100) / 100));
+    })(),
   };
 }
 

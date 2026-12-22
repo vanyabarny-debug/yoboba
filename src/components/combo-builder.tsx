@@ -15,7 +15,8 @@ import {
   format_combo_picks,
   get_combo_config,
 } from '@/lib/combo';
-import { student_line_price } from '@/lib/student-discount';
+import { guest_line_price } from '@/lib/student-discount';
+import { useFrostDiscount } from '@/lib/frost-client';
 
 type props = {
   combo: menu_item | null;
@@ -51,10 +52,12 @@ export default function ComboBuilder({
   }, [all_items, combo]);
   const combo_full =
     all_items.find((m) => m.id === combo?.id)?.price ?? combo?.price ?? 0;
-  const combo_price = student_line_price(
+  const frost_pct = useFrostDiscount();
+  const combo_price = guest_line_price(
     combo_full,
-    { category: combo?.category, id: combo?.id },
-    student_verified
+    { category: combo?.category, id: combo?.id, name: combo?.name },
+    student_verified,
+    frost_pct
   );
   const [picks, set_picks] = useState<menu_item[]>([]);
   const [sheet_visible, set_sheet_visible] = useState(false);

@@ -59,16 +59,23 @@ export default function NewsTicker({ edit_mode = false, on_edit, embedded = fals
     return subscribe_news_ticker_store(reload);
   }, []);
 
+  if (!settings.visible && !edit_mode) return null;
+
   const bar = (
     <div
       data-news-ticker
-      className="relative h-9 overflow-hidden rounded-[10px] sm:h-10"
+      className={`relative h-9 overflow-hidden rounded-[10px] sm:h-10 ${!settings.visible ? 'opacity-45' : ''}`}
       style={{ backgroundColor: settings.bg_color, color: settings.text_color }}
     >
       <div className="flex w-max flex-nowrap motion-reduce:animate-none animate-news-ticker hover:[animation-play-state:paused]">
         {ticker_copy({ text: settings.text })}
         {ticker_copy({ text: settings.text, hidden: true })}
       </div>
+      {edit_mode && !settings.visible ? (
+        <span className="pointer-events-none absolute left-2 top-1/2 z-20 -translate-y-1/2 rounded-full bg-neutral-900/80 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+          скрыто
+        </span>
+      ) : null}
       {edit_mode && on_edit
         ? createElement(edit_pencil, {
             label: 'править бегущую строку',

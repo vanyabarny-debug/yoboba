@@ -25,6 +25,7 @@ import PickupCodeSheet from '@/components/pickup-code-sheet';
 import TopBar from '@/components/top-bar';
 import PromoBanners from '@/components/promo-banners';
 import KimryThermometer from '@/components/kimry-thermometer';
+import { useFrostDiscount } from '@/lib/frost-client';
 import PromoStoryViewer from '@/components/promo-story-viewer';
 import { is_promo_video_url } from '@/components/promo-image-with-title';
 import NewsTicker from '@/components/news-ticker';
@@ -35,6 +36,8 @@ import CategoryEditSheet from '@/components/admin/category-edit-sheet';
 import SidebarEditSheet from '@/components/admin/sidebar-edit-sheet';
 import TopBarEditSheet from '@/components/admin/top-bar-edit-sheet';
 import BrandEditSheet from '@/components/admin/brand-edit-sheet';
+import CoffeeBannerEditSheet from '@/components/admin/coffee-banner-edit-sheet';
+import EditPencil from '@/components/admin/edit-pencil';
 import {
   get_news_ticker_settings,
   publish_news_ticker_now,
@@ -124,7 +127,12 @@ import {
   upsert_top_bar_link,
   type top_bar_link,
 } from '@/lib/site-content-store';
-import { save_brand_settings } from '@/lib/brand-store';
+import {
+  get_brand_settings,
+  save_brand_settings,
+  subscribe_brand_settings,
+  type brand_settings,
+} from '@/lib/brand-store';
 import { desktop_category_heading_offset } from '@/components/menu-grid';
 import { useHydrated } from '@/lib/use-hydrated';
 
@@ -352,6 +360,12 @@ export default function HomeClient({
   const [editing_category, set_editing_category] = useState<string | null>(null);
   const [editing_lang, set_editing_lang] = useState(false);
   const [editing_brand, set_editing_brand] = useState<false | 'logo' | 'tagline'>(false);
+  const [editing_coffee_banner, set_editing_coffee_banner] = useState(false);
+  const [brand_cfg, set_brand_cfg] = useState<brand_settings>(() => get_brand_settings());
+  useEffect(() => {
+    set_brand_cfg(get_brand_settings());
+    return subscribe_brand_settings(() => set_brand_cfg(get_brand_settings()));
+  }, []);
   const [editing_ticker, set_editing_ticker] = useState(false);
   const [ticker_settings, set_ticker_settings] =
     useState<news_ticker_settings | null>(null);
@@ -388,9 +402,10 @@ export default function HomeClient({
   }, []);
   /* eslint-enable react-hooks/set-state-in-effect */
   const student_verified = Boolean(user?.student_verified);
+  const frost_pct = useFrostDiscount();
   const cart_count = cart_lines.reduce((s, l) => s + l.quantity, 0);
   const cart_total = cart_lines.reduce(
-    (s, l) => s + cart_line_pay_price(l, student_verified) * l.quantity,
+    (s, l) => s + cart_line_pay_price(l, student_verified, frost_pct) * l.quantity,
     0
   );
   const active_promos = promos.filter((p) => p.is_active);
@@ -1704,39 +1719,63 @@ export default function HomeClient({
 
       {!is_admin_edit && createElement(KimryThermometer)}
 
-      {!is_admin_edit && holiday_offer_live() ? (
-        <div className="page-shell pb-3 min-[1024px]:hidden">
-          <Link
-            href="/akciya-novogodnie-podarki"
-            className="group relative flex items-center gap-3.5 overflow-hidden rounded-2xl bg-gradient-to-r from-[#b41319] via-[#cf1c22] to-[#980e14] px-3.5 py-3 text-white shadow-[0_8px_22px_rgba(193,24,29,0.28)] ring-1 ring-white/15"
-          >
-            <img
-              src={optimized_image_url('/images/promos/promo-ny.png?v=1', 128)}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className="h-16 w-12 shrink-0 rounded-xl object-cover object-top shadow-sm ring-1 ring-white/20"
-            />
-            <span className="min-w-0 flex-1">
+      {!is_admin_edit && (() => {
+        const coffee_items = menu.filter(
+          (i) => i.is_available !== false && i.archived !== true && i.category === 'кофе'
+        );
+        const min_coffee_price = coffee_items.length
+          ? Math.min(...coffee_items.map((i) => i.price))
+          : 220;
+        return (
+          <div className="page-shell pb-3 min-[1024px]:pb-4">
+            <button
+              type="button"
+              onClick={() => {
+                set_active_category(null);
+                requestAnimationFrame(() => {
+                  const el = document.getElementById(`cat-${encodeURIComponent('кофе')}`);
+                  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+              }}
+              className="group relative flex w-full flex-col items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-r from-[#1c1310] via-[#32211a] to-[#1a110e] px-5 py-6 sm:py-8 text-center text-white shadow-[0_8px_22px_rgba(28,19,16,0.24)] ring-1 ring-white/10 transition-transform active:scale-[0.99]"
+            >
+              {brand_cfg.coffee_banner_bg && (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={brand_cfg.coffee_banner_bg}
+                    alt=""
+                    style={{
+                      objectPosition: `${brand_cfg.coffee_banner_pos_x ?? 50}% ${brand_cfg.coffee_banner_pos_y ?? 50}%`,
+                      transform: `scale(${brand_cfg.coffee_banner_zoom ?? 1})`,
+                      transformOrigin: `${brand_cfg.coffee_banner_pos_x ?? 50}% ${brand_cfg.coffee_banner_pos_y ?? 50}%`,
+                    }}
+                    className="pointer-events-none absolute inset-0 size-full object-cover"
+                  />
+                  <div className="pointer-events-none absolute inset-0 bg-black/45" />
+                </>
+              )}
               <span
                 style={{ fontFamily: '"Montserrat Alternates", var(--font-inter), system-ui, sans-serif' }}
-                className="block text-[16px] font-black leading-tight tracking-[-0.01em]"
+                className="relative z-10 block text-[30px] sm:text-[44px] font-black leading-[1.05] tracking-[-0.02em]"
               >
-                новогодние подарки
+                кофе от{' '}
+                <span className="text-[#f5c77a] tabular-nums">{min_coffee_price} ₽</span>
               </span>
-              <span className="mt-1 block text-xs font-medium leading-snug text-white/90">
-                чёрный сахар и зелёный жасмин — 300 ₽ до конца года
+              <span className="relative z-10 mt-2 block text-[16px] sm:text-[22px] font-bold leading-tight text-white/85">
+                и не только
               </span>
-            </span>
-            <span
-              aria-hidden
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-sm font-bold text-white transition-transform group-active:translate-x-0.5"
-            >
-              →
-            </span>
-          </Link>
-        </div>
-      ) : null}
+            </button>
+            {is_admin_edit && (
+              <EditPencil
+                label="фон плашки про кофе"
+                onClick={() => set_editing_coffee_banner(true)}
+                className="absolute right-6 top-2.5 z-20"
+              />
+            )}
+          </div>
+        );
+      })()}
       <div className={is_admin_edit ? undefined : 'hidden min-[1024px]:block'}>
         {createElement(NewsTicker, is_admin_edit ? {
           edit_mode: true,
@@ -2037,6 +2076,22 @@ export default function HomeClient({
         focus: editing_brand === false ? 'all' : editing_brand,
         on_close: () => set_editing_brand(false),
         on_save: save_brand_settings,
+      })}
+
+      {is_admin_edit && createElement(CoffeeBannerEditSheet, {
+        open: editing_coffee_banner,
+        brand: brand_cfg,
+        min_coffee_price: (() => {
+          const prices = menu
+            .filter((i) => i.is_available && item_in_category(i, 'кофе'))
+            .map((i) => i.price);
+          return prices.length > 0 ? Math.min(...prices) : 220;
+        })(),
+        on_close: () => set_editing_coffee_banner(false),
+        on_save: (next) => {
+          save_brand_settings(next);
+          set_brand_cfg(next);
+        },
       })}
 
       {is_admin_edit && createElement(

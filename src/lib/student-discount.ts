@@ -116,3 +116,42 @@ export function student_line_price(
 ) {
   return with_student_price(unit_price, verified && item_gets_student_discount(item));
 }
+
+/** скидка гостя на позицию: студенческая и морозная не складываются — действует большая */
+/** морозная скидка не действует на кофе, глинтвейн и какао (студенческая — действует) */
+export function frost_applies_to(item: {
+  category?: string | null;
+  id?: string | null;
+  menu_id?: string | null;
+  name?: string | null;
+}): boolean {
+  const cat = (item.category || '').trim().toLowerCase();
+  const id = item.id || item.menu_id || '';
+  const name = (item.name || '').trim().toLowerCase();
+  if (cat === 'кофе') return false;
+  if (id.startsWith('kakao') || id.startsWith('glintvein') || id.startsWith('americano')) return false;
+  if (id.startsWith('cappuccino') || id.startsWith('latte')) return false;
+  if (/глинтвейн|какао|капучино|латте|американо/.test(name)) return false;
+  return true;
+}
+
+export function guest_discount_pct(
+  item: { category?: string | null; id?: string | null; menu_id?: string | null; name?: string | null },
+  verified: boolean,
+  frost_pct = 0
+) {
+  if (!item_gets_student_discount(item)) return 0;
+  const frost = frost_applies_to(item) ? Math.max(0, Math.min(90, frost_pct || 0)) : 0;
+  return Math.max(verified ? STUDENT_DISCOUNT_PCT : 0, frost);
+}
+
+export function guest_line_price(
+  unit_price: number,
+  item: { category?: string | null; id?: string | null; menu_id?: string | null; name?: string | null },
+  verified: boolean,
+  frost_pct = 0
+) {
+  const n = Math.max(0, Number(unit_price) || 0);
+  const pct = guest_discount_pct(item, verified, frost_pct);
+  return Math.round(n * (1 - pct / 100));
+}

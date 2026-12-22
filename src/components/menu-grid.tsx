@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { createElement, useEffect, useRef, useState } from 'react';
 import NewsTicker from '@/components/news-ticker';
 import type { menu_item, promo_banner } from '@/lib/types';
@@ -18,8 +19,33 @@ import {
   item_show_stock_left,
   item_stock_qty,
 } from '@/lib/menu-stock';
-import { holiday_drink, holiday_list_price } from '@/lib/holiday-offer';
-import { student_line_price } from '@/lib/student-discount';
+import { holiday_drink, holiday_list_price, holiday_offer_live } from '@/lib/holiday-offer';
+import { optimized_image_url } from '@/lib/optimized-image';
+import { guest_discount_pct, guest_line_price } from '@/lib/student-discount';
+import { FROST_BLUE, useFrostDiscount } from '@/lib/frost-client';
+
+/** цена гостя с учётом студенческой/морозной скидки и что показать рядом */
+function useCardPrice(item: menu_item, student_verified: boolean) {
+  const frost_pct = useFrostDiscount();
+  const list_price = holiday_list_price(item);
+  const pay_price = guest_line_price(list_price, item, student_verified, frost_pct);
+  const pct = guest_discount_pct(item, student_verified, frost_pct);
+  const frost_on = frost_pct > 0 && pct === frost_pct && pay_price < list_price;
+  const holiday = holiday_drink(item.id) && list_price < item.price;
+  const old_price = holiday ? item.price : list_price;
+  return { list_price, pay_price, pct, frost_on, holiday, old_price };
+}
+
+function FrostBadge({ pct }: { pct: number }) {
+  return (
+    <span
+      className="pointer-events-none absolute right-1 top-3 z-30 rounded-pill px-2 py-0.5 text-[12px] font-black tabular-nums text-white"
+      style={{ backgroundColor: FROST_BLUE }}
+    >
+      −{pct}%
+    </span>
+  );
+}
 
 type props = {
   items: menu_item[];
@@ -62,9 +88,7 @@ function DishCard({
   const stock_qty = item_stock_qty(item);
   const show_stock = item_show_stock_left(item);
   const image_ref = useRef<HTMLDivElement>(null);
-  const list_price = holiday_list_price(item);
-  const pay_price = student_line_price(list_price, item, student_verified);
-  const holiday = holiday_drink(item.id) && list_price < item.price;
+  const { list_price, pay_price, frost_on, holiday, old_price, pct } = useCardPrice(item, student_verified);
 
   function quick_add() {
     if (!on_quick_add) return;
@@ -112,6 +136,7 @@ function DishCard({
             createElement(menu_badge_on_card, {
               text: item.badge_text!,
             })}
+          {available && frost_on ? <FrostBadge pct={pct} /> : null}
         </div>
         <p
           className={`menu-item-title leading-snug w-full px-1 mb-1 line-clamp-2 min-[1024px]:mb-0 min-[1024px]:min-h-[2.75rem] transition-colors ${
@@ -129,7 +154,7 @@ function DishCard({
           type="button"
           disabled={!available}
           onClick={() => (available ? on_item_click(item) : undefined)}
-          className={`menu-item-price inline-flex rounded-pill px-4 py-2 tabular-nums transition-colors ${
+          className={`menu-item-price inline-flex items-baseline rounded-pill px-4 py-2 tabular-nums transition-colors ${
             available
               ? 'bg-surface text-neutral-900 hover:bg-surface/80'
               : 'bg-surface/60 text-neutral-400 cursor-not-allowed'
@@ -137,10 +162,10 @@ function DishCard({
           aria-label={`${item.name}, ${pay_price} рублей — подробнее`}
         >
           {pay_price} ₽
-          {holiday && !student_verified ? (
-            <span className="ml-1 text-[11px] font-bold text-neutral-400 line-through">{item.price}</span>
+          {(frost_on || (holiday && !student_verified)) && old_price > pay_price ? (
+            <span className="ml-1.5 text-[12px] font-bold text-neutral-400 line-through">{old_price}</span>
           ) : null}
-          {student_verified && pay_price < list_price ? (
+          {!frost_on && student_verified && pay_price < list_price ? (
             <span className="ml-1 text-[11px] font-bold text-accent">−30%</span>
           ) : null}
         </button>
@@ -165,7 +190,7 @@ const HOLIDAY_CATEGORY = 'новогодние новинки';
 
 /** по названию: у живой позиции может быть сгенерированный id */
 const holiday_card_bg: Record<string, string> = {
-  глинтвейн: '#8e1b22',
+  'глинтвейн бабл': '#8e1b22',
   'масала чай': '#194a3a',
   'синнабон попкорн': '#009a93',
 };
@@ -185,8 +210,7 @@ function HolidayHeroCard({
   const stock_qty = item_stock_qty(item);
   const show_stock = item_show_stock_left(item);
   const image_ref = useRef<HTMLDivElement>(null);
-  const list_price = holiday_list_price(item);
-  const pay_price = student_line_price(list_price, item, student_verified);
+  const { list_price, pay_price, frost_on, old_price, pct } = useCardPrice(item, student_verified);
   const has_multi_volumes = (item.volumes?.length ?? 0) > 1;
   const bg = holiday_card_bg[item.name.trim().toLowerCase()] ?? '#1f2937';
 
@@ -242,6 +266,7 @@ function HolidayHeroCard({
             createElement(menu_badge_on_card, {
               text: item.badge_text!,
             })}
+          {available && frost_on ? <FrostBadge pct={pct} /> : null}
         </div>
 
         <p className="menu-item-title mt-1.5 w-full px-3 leading-snug text-white line-clamp-2 min-h-[2.6rem]">
@@ -257,13 +282,16 @@ function HolidayHeroCard({
           type="button"
           disabled={!available}
           onClick={() => (available ? on_item_click(item) : undefined)}
-          className={`menu-item-price inline-flex items-center rounded-full px-3 py-2 tabular-nums transition-opacity ${
+          className={`menu-item-price inline-flex items-baseline rounded-full px-3 py-2 tabular-nums transition-opacity ${
             available ? 'text-white hover:opacity-80' : 'text-white/60 cursor-not-allowed'
           }`}
           aria-label={`${item.name}, ${pay_price} рублей — подробнее`}
         >
           {has_multi_volumes ? `от ${pay_price} ₽` : `${pay_price} ₽`}
-          {student_verified && pay_price < list_price ? (
+          {frost_on && old_price > pay_price ? (
+            <span className="ml-1.5 text-[12px] font-bold text-white/55 line-through">{old_price}</span>
+          ) : null}
+          {!frost_on && student_verified && pay_price < list_price ? (
             <span className="ml-1 text-[11px] font-bold text-rose-300">−30%</span>
           ) : null}
         </button>
@@ -390,7 +418,28 @@ export default function MenuGrid({
               )}
             </section>
 
+            {!active_category &&
+              holiday_offer_live() &&
+              rendered_idx === (non_empty_categories.length > 1 ? 1 : 0) && (
+                <div className="min-[1024px]:hidden mt-6 mb-2">
+                  <Link
+                    href="/akciya-novogodnie-podarki"
+                    className="relative block w-full aspect-[2/3] rounded-card overflow-hidden isolate hover:brightness-[1.03] transition-[filter,opacity]"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={optimized_image_url('/images/promos/promo-ny.png?v=1', 640)}
+                      alt="новогодние подарки"
+                      loading="lazy"
+                      decoding="async"
+                      className="size-full object-cover"
+                    />
+                  </Link>
+                </div>
+              )}
+
             {category_promos.length > 0 &&
+              !holiday_offer_live() &&
               createElement(promo_inline, {
                 promos: category_promos,
                 on_promo_click: on_promo_click!,

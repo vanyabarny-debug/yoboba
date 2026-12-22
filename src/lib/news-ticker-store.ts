@@ -7,12 +7,14 @@ export type news_ticker_settings = {
   text: string;
   bg_color: string;
   text_color: string;
+  visible?: boolean;
 };
 
 export const default_news_ticker: news_ticker_settings = {
   text: 'скоро открытие',
   bg_color: '#ffe14d',
   text_color: '#171717',
+  visible: false,
 };
 
 export const NEWS_TICKER_BG_PRESETS = [
@@ -62,6 +64,7 @@ export function normalize_news_ticker(
     text,
     bg_color: normalize_hex(partial?.bg_color, default_news_ticker.bg_color),
     text_color: normalize_hex(partial?.text_color, default_news_ticker.text_color),
+    visible: Boolean(partial?.visible),
   };
 }
 
