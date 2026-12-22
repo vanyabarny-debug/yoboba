@@ -25,6 +25,7 @@ import TopBar from '@/components/top-bar';
 import PromoBanners from '@/components/promo-banners';
 import KimryThermometer from '@/components/kimry-thermometer';
 import PromoStoryViewer from '@/components/promo-story-viewer';
+import { is_promo_video_url } from '@/components/promo-image-with-title';
 import NewsTicker from '@/components/news-ticker';
 import NewsTickerEditSheet from '@/components/admin/news-ticker-edit-sheet';
 import PromoEditSheet from '@/components/admin/promo-edit-sheet';
@@ -1507,7 +1508,8 @@ export default function HomeClient({
     }
   }
 
-  const is_frost_promo = (p: promo_banner) => /мороз|термометр/i.test(p.title);
+  const is_frost_promo = (p: promo_banner) =>
+    !is_promo_video_url(p.image_url) && /морозн|термометр/i.test(p.title);
   const is_combo_promo = (p: promo_banner) =>
     p.menu_id === 'combo-druzhba' || p.category === 'комбо' || /комбо|двойн|с друзьями/i.test(p.title);
   const is_creator_promo = (p: promo_banner) => p.id === 'promo-19' || /креатор/i.test(p.title);
