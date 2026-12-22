@@ -163,6 +163,22 @@ export default function StaffProfile({
     };
   }, [is_new, person.id, month]);
 
+  useEffect(() => {
+    if (is_new || !person.password_known) return;
+    let stop = false;
+    fetch(`/api/sellers?reveal=${encodeURIComponent(person.id)}`, { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { password?: string | null } | null) => {
+        if (stop) return;
+        if (data?.password) set_current_password(data.password);
+        else set_password_known(false);
+      })
+      .catch(() => {});
+    return () => {
+      stop = true;
+    };
+  }, [is_new, person.id, person.password_known]);
+
   const dirty = is_new || JSON.stringify(form) !== JSON.stringify(base);
   const days = useMemo(() => Array.from({ length: 14 }, (_, i) => add_iso_days(today, i)), [today]);
   const planned = shifts_in_month(form.schedule, month);
