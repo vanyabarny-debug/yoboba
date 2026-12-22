@@ -22,9 +22,17 @@ import { PoolGrid } from '@/components/content/content-pool';
 import { CheckDot, PlatformGlyph, Thumb, call, month_fmt, utc, weekday_fmt } from '@/components/content/content-ui';
 import ContentSettings, { type board_patch } from '@/components/content/content-settings';
 import ContentViewer from '@/components/content/content-viewer';
+import ContentSheet from '@/components/content/content-sheet';
 import ShootDayHint from '@/components/content/shoot-day-hint';
 import { upload_file } from '@/components/content/upload';
 import { subscribe_to_push } from '@/components/pwa-register';
+import {
+  call_offline,
+  flush_queue,
+  load_board_cache,
+  read_queue,
+  save_board_cache,
+} from '@/lib/content-offline';
 
 const bank = '';
 
@@ -207,6 +215,9 @@ export default function ContentBoard() {
   const [bell, set_bell] = useState(false);
   const [pool, set_pool] = useState<inspo_item[]>([]);
   const [pool_open, set_pool_open] = useState(false);
+  const [sheet_mode, set_sheet_mode] = useState(false);
+  const [offline, set_offline] = useState(false);
+  const [pending, set_pending] = useState(0);
   const today_ref = useRef<HTMLDivElement>(null);
   const head_ref = useRef<HTMLDivElement>(null);
   const file_ref = useRef<HTMLInputElement>(null);
@@ -237,6 +248,14 @@ export default function ContentBoard() {
         set_outlets(body.outlets ?? []);
         set_shoot_days(body.shoot_days ?? []);
         if (body.me) set_me(body.me);
+        save_board_cache({
+          items: body.items ?? [],
+          outlets: body.outlets ?? [],
+          shoot_days: body.shoot_days ?? [],
+          pool: body.pool ?? [],
+          me: body.me ?? null,
+          seen_at: body.seen_at || '',
+        });
         if (!first) return;
         set_seen_at(body.seen_at || '');
         void call({ action: 'seen' })
@@ -247,8 +266,33 @@ export default function ContentBoard() {
   }, []);
 
   useEffect(() => {
+    const on_online = () => {
+      set_offline(false);
+      void flush_queue().then(({ left }) => {
+        set_pending(left);
+        void load();
+      });
+    };
+    const on_offline = () => set_offline(true);
+    window.addEventListener('online', on_online);
+    window.addEventListener('offline', on_offline);
+
     const first = window.setTimeout(() => {
-      void load(true);
+      const cached = load_board_cache();
+      if (cached) {
+        set_items(cached.items);
+        set_pool(cached.pool);
+        set_outlets(cached.outlets);
+        set_shoot_days(cached.shoot_days);
+        if (cached.me) set_me(cached.me);
+        if (cached.seen_at) set_seen_at(cached.seen_at);
+      }
+      set_offline(!navigator.onLine);
+      set_pending(read_queue().length);
+      void flush_queue().then(({ left }) => {
+        set_pending(left);
+        void load(true);
+      });
       if ('Notification' in window) {
         if (Notification.permission === 'default') {
           let asked = false;
@@ -260,13 +304,20 @@ export default function ContentBoard() {
       }
     }, 0);
     const t = window.setInterval(() => {
-      if (document.visibilityState === 'visible' && !drag.current?.active) void load();
+      if (document.visibilityState === 'visible' && !drag.current?.active && navigator.onLine) void load();
     }, 20_000);
     return () => {
+      window.removeEventListener('online', on_online);
+      window.removeEventListener('offline', on_offline);
       window.clearTimeout(first);
       window.clearInterval(t);
     };
   }, [load]);
+
+  useEffect(() => {
+    if (!items) return;
+    save_board_cache({ items, outlets, shoot_days, pool, me, seen_at });
+  }, [items, outlets, shoot_days, pool, me, seen_at]);
 
   useEffect(() => {
     if (!items || scrolled.current) return;
@@ -334,8 +385,44 @@ export default function ContentBoard() {
       set_adding(true);
       set_error('');
       try {
-        const { item } = await call({ action: 'add', url: text, day });
-        if (item) replace(item);
+        const res = await call_offline<{ item?: content_item }>({ action: 'add', url: text, day });
+        if (res.queued) {
+          set_pending(res.count);
+          const now_iso = new Date().toISOString();
+          const author = me ?? { id: 'me', name: 'я', role: 'admin' as const };
+          const tmp: content_item = {
+            id: `tmp-${Date.now()}`,
+            url: /^https?:\/\//i.test(text) ? text : '',
+            platform: 'idea',
+            title: text,
+            thumb: '',
+            media: null,
+            day,
+            stage: 'ref',
+            shot: false,
+            sources: [],
+            edited: null,
+            edited_gone: false,
+            approved: null,
+            posts: [],
+            script: '',
+            caption: '',
+            tags: [],
+            targets: [],
+            comments: [],
+            created_at: now_iso,
+            updated_at: now_iso,
+            planned_at: '',
+            shot_at: '',
+            edited_at: '',
+            published_at: '',
+            touched: { at: now_iso, by: author },
+            by: author,
+          };
+          replace(tmp);
+        } else if (res.data.item) {
+          replace(res.data.item);
+        }
         set_draft('');
       } catch (e) {
         set_error(e instanceof Error ? e.message : 'не сохранилось');
@@ -343,7 +430,7 @@ export default function ContentBoard() {
         set_adding(false);
       }
     },
-    [adding, replace, today]
+    [adding, me, replace, today]
   );
 
   useEffect(() => {
@@ -372,8 +459,9 @@ export default function ContentBoard() {
       if (!prev) return;
       replace({ ...prev, ...p });
       try {
-        const { item } = await call({ action: 'update', id, ...p });
-        if (item) replace(item);
+        const res = await call_offline<{ item?: content_item }>({ action: 'update', id, ...p });
+        if (res.queued) set_pending(res.count);
+        else if (res.data.item) replace(res.data.item);
       } catch (e) {
         replace(prev);
         set_error(e instanceof Error ? e.message : 'не сохранилось');
@@ -487,8 +575,9 @@ export default function ContentBoard() {
 
   async function act(id: string, body: Record<string, unknown>) {
     try {
-      const out = await call<{ item?: content_item }>({ ...body, id });
-      if (out.item) replace(out.item);
+      const res = await call_offline<{ item?: content_item }>({ ...body, id });
+      if (res.queued) set_pending(res.count);
+      else if (res.data.item) replace(res.data.item);
     } catch (e) {
       set_error(e instanceof Error ? e.message : 'не сохранилось');
     }
@@ -498,15 +587,18 @@ export default function ContentBoard() {
     set_open_id(null);
     set_edit_id(null);
     set_items((prev) => (prev ?? []).filter((row) => row.id !== id));
-    await call({ action: 'delete', id }).catch(() => void load());
+    const res = await call_offline({ action: 'delete', id }).catch(() => null);
+    if (res?.queued) set_pending(res.count);
+    else if (!res) void load();
   }
 
   async function toggle_shoot_day(day: string) {
     const on = !shoot_days.includes(day);
     set_shoot_days((prev) => (on ? [...prev, day].sort() : prev.filter((d) => d !== day)));
     try {
-      const out = await call<{ shoot_days?: string[] }>({ action: 'shoot_day', day, on });
-      if (out.shoot_days) set_shoot_days(out.shoot_days);
+      const res = await call_offline<{ shoot_days?: string[] }>({ action: 'shoot_day', day, on });
+      if (res.queued) set_pending(res.count);
+      else if (res.data.shoot_days) set_shoot_days(res.data.shoot_days);
     } catch {
       void load();
     }
@@ -649,6 +741,17 @@ export default function ContentBoard() {
           />
           <button
             type="button"
+            onClick={() => set_sheet_mode((v) => !v)}
+            aria-label={sheet_mode ? 'доска' : 'таблица как Excel'}
+            title={sheet_mode ? 'доска' : 'таблица как Excel'}
+            className={`rounded-lg px-2 py-1 text-xs font-medium transition-colors ${
+              sheet_mode ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-600 hover:text-neutral-900'
+            }`}
+          >
+            {sheet_mode ? 'доска' : 'таблица'}
+          </button>
+          <button
+            type="button"
             onClick={() => file_ref.current?.click()}
             aria-label="скрин или видео"
             className="text-neutral-300 transition-colors hover:text-neutral-600"
@@ -703,22 +806,46 @@ export default function ContentBoard() {
             e.target.value = '';
           }}
         />
+        {offline || pending > 0 ? (
+          <p className="mt-2 text-center text-xs text-neutral-500">
+            {offline
+              ? `офлайн-режим${pending > 0 ? ` · правок в очереди: ${pending}` : ''} — сохранится при появлении сети`
+              : `синхронизация правок (${pending})…`}
+          </p>
+        ) : null}
         {error ? <p className="mt-2 text-center text-xs text-accent">{error}</p> : null}
 
-        <div className={`${grid} mt-3 pb-2 text-xs text-neutral-400`}>
-          <span className="pl-0.5 font-medium text-neutral-500">
-            <span className="sm:hidden">{month.slice(0, 3)}</span>
-            <span className="max-sm:hidden">{month}</span>
-          </span>
-          {content_stages.map((stage) => (
-            <span key={stage} className="px-1.5">
-              {content_stage_label[stage]}
+        {sheet_mode ? null : (
+          <div className={`${grid} mt-3 pb-2 text-xs text-neutral-400`}>
+            <span className="pl-0.5 font-medium text-neutral-500">
+              <span className="sm:hidden">{month.slice(0, 3)}</span>
+              <span className="max-sm:hidden">{month}</span>
             </span>
-          ))}
-        </div>
+            {content_stages.map((stage) => (
+              <span key={stage} className="px-1.5">
+                {content_stage_label[stage]}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
-      <div className="pb-24">
+      {sheet_mode ? (
+        <div className="pb-24">
+          <ContentSheet
+            items={items ?? []}
+            on_patch={(id, p, body) => {
+              const prev = items?.find((row) => row.id === id);
+              if (prev) replace({ ...prev, ...p });
+              void act(id, body);
+            }}
+            on_add={(text, day) => void add(text, day)}
+            on_remove={(id) => void remove(id)}
+            on_open={(id) => set_open_id(id)}
+          />
+        </div>
+      ) : (
+        <div className="pb-24">
         {bank_items.length || dragging_any ? (
           <div className={`${grid} mb-2`}>
             <div className="pt-2.5 pl-0.5 text-[11px] leading-tight text-neutral-400">без даты</div>
@@ -789,7 +916,8 @@ export default function ContentBoard() {
             </div>
           );
         })}
-      </div>
+        </div>
+      )}
 
       {ghost && ghost_item ? (
         <div

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import AdminShell from '@/components/admin/admin-shell';
+import ClearCacheButton from '@/components/clear-cache-button';
 
 type login_event = {
   id: string;
@@ -187,6 +188,14 @@ export default function AdminAccount() {
           {error && <p className="text-sm text-accent">{error}</p>}
           {saved && <p className="text-sm text-emerald-600">{saved}</p>}
         </form>
+
+        <section className="rounded-2xl border border-neutral-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-neutral-900">приложение и кеш</h2>
+          <p className="mt-1 text-xs text-neutral-400">если что-то залипло после обновления — сбрось кеш</p>
+          <div className="mt-4">
+            <ClearCacheButton />
+          </div>
+        </section>
 
         <section className="rounded-2xl border border-neutral-200 bg-white p-5">
           <h2 className="text-sm font-semibold text-neutral-900">входы</h2>

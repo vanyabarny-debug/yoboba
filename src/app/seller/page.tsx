@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, createElement, type ReactNode } from 'react';
 import { useHydrated } from '@/lib/use-hydrated';
+import ClearCacheButton from '@/components/clear-cache-button';
 import { create_client } from '@/lib/supabase/client';
 import { is_supabase_configured } from '@/lib/supabase/config';
 import { get_demo_user, clear_session, create_demo_user } from '@/lib/demo-auth';
@@ -2290,6 +2291,7 @@ export default function SellerBoard() {
                   сменить
                 </button>
               ) : null}
+              <ClearCacheButton compact />
               <button
                 type="button"
                 onClick={async () => {

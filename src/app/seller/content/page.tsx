@@ -6,6 +6,7 @@ import ContentBoard from '@/components/content/content-board';
 import ContentIdeas, { ideas_tab, useIdeasNudge } from '@/components/content/content-ideas';
 import ContentPool from '@/components/content/content-pool';
 import ContentStats from '@/components/content/content-stats';
+import ClearCacheButton from '@/components/clear-cache-button';
 import { clear_session } from '@/lib/demo-auth';
 import type { seller_access } from '@/lib/seller-access';
 
@@ -70,9 +71,12 @@ export default function SellerContentPage() {
             </span>
             <span className="truncate text-sm text-neutral-500">{name}</span>
           </div>
-          <button type="button" onClick={() => void logout()} className="text-sm text-neutral-400 hover:text-neutral-800">
-            выйти
-          </button>
+          <div className="flex items-center gap-3">
+            <ClearCacheButton compact />
+            <button type="button" onClick={() => void logout()} className="text-sm text-neutral-400 hover:text-neutral-800">
+              выйти
+            </button>
+          </div>
         </div>
         {rights ? (
           <nav className="mx-auto mt-2 flex max-w-5xl gap-1">

@@ -1,6 +1,6 @@
 /* eslint-disable no-restricted-globals */
 
-const cache_name = 'yoboba-v14';
+const cache_name = 'yoboba-v15';
 const static_assets = [
   '/manifest.json',
   '/icons/icon-192.png',
@@ -37,8 +37,22 @@ self.addEventListener('fetch', (event) => {
 
   if (url.pathname.startsWith('/api/')) return;
 
-  // HTML страниц не кешируем — иначе акции и сторис залипают на месяцы
+  // контент-план кешируем с приоритетом сети, чтобы таблица открывалась в офлайне
   if (request.mode === 'navigate') {
+    if (url.pathname.startsWith('/admin/designer') || url.pathname.startsWith('/seller/content')) {
+      event.respondWith(
+        fetch(request, { cache: 'no-store' })
+          .then((res) => {
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(cache_name).then((c) => c.put(request, copy));
+            }
+            return res;
+          })
+          .catch(() => caches.match(request))
+      );
+      return;
+    }
     event.respondWith(fetch(request, { cache: 'no-store' }));
     return;
   }
