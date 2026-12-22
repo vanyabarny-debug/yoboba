@@ -444,6 +444,7 @@ function is_stale_menu_placeholder(url: string) {
     .slice('/images/menu/'.length)
     .replace(/\?.*$/, '')
     .replace(/\.[^.]+$/, '');
+  if (base.endsWith('-plain')) return false;
   return !known_menu_bases.has(base);
 }
 

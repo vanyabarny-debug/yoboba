@@ -70,6 +70,18 @@ function default_card_state(item?: menu_item | null, temp?: drink_temp): card_st
   return { qty: 1, volume: first_volume_id(item), topping: 0, temp: temp && options.includes(temp) ? temp : options[0] };
 }
 
+/** при открытии карточки (и в «похожих») показываем чистый стакан без праздничного фона */
+const drawer_plain_photos: Record<string, string> = {
+  'синнабон попкорн': '/images/menu/cinnabon-popcorn-plain.png?v=1',
+  'масала чай': '/images/menu/masala-chai-plain.png?v=1',
+  глинтвейн: '/images/menu/glintvein-plain.png?v=1',
+};
+
+function with_drawer_photo(item: menu_item): menu_item {
+  const plain = drawer_plain_photos[item.name.trim().toLowerCase()];
+  return plain ? { ...item, image_url: plain } : item;
+}
+
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
     <p className="text-[15px] font-semibold tracking-tight text-neutral-900">{children}</p>
@@ -385,15 +397,15 @@ export default function ProductDrawer({
           className={`product-panel product-panel-sheet relative flex h-full w-full flex-col bg-white shadow-[0_24px_80px_rgba(0,0,0,0.22)] sm:h-auto sm:max-h-[min(94vh,760px)] sm:flex-row sm:overflow-hidden sm:rounded-[28px] ${sheet_open ? 'is-visible' : ''}`}
           {...sheet_props}
         >
-          <div className="relative z-20 w-full shrink-0 overflow-visible pt-3 pl-3 sm:w-[43%] sm:pt-4 sm:pl-4">
+          <div className="relative z-20 w-full shrink-0 overflow-visible pt-3 px-3 sm:flex sm:w-[44%] sm:items-center sm:justify-center sm:p-6">
             <div
               ref={image_ref}
               className="relative aspect-square w-full overflow-hidden rounded-[20px] bg-white sm:rounded-[24px]"
             >
               {createElement(menu_image, {
-                item: active_item,
+                item: with_drawer_photo(active_item),
                 className: 'h-full w-full',
-                variant: 'card',
+                variant: 'fill',
                 fit: 'contain',
               })}
             </div>
@@ -538,7 +550,7 @@ export default function ProductDrawer({
               {show_recommendations && recommendations.length > 0 && (
                 <div className="mt-6">
                   <SectionTitle>похожие</SectionTitle>
-                  <div className="mt-2 grid grid-cols-4 gap-1 sm:mt-3 sm:grid-cols-3 sm:gap-2 sm:gap-y-5">
+                  <div className="mt-2 grid grid-cols-4 gap-1.5 sm:mt-3 sm:grid-cols-4 sm:gap-3">
                     {recommendations.map((rec) => (
                       <button
                         key={rec.id}
@@ -546,18 +558,18 @@ export default function ProductDrawer({
                         onClick={() => open_recommendation(rec)}
                         className="group flex min-w-0 flex-col items-center text-center"
                       >
-                        <div className="mb-1 aspect-square w-full overflow-hidden rounded-lg sm:mb-2 sm:rounded-card">
+                        <div className="mb-1 aspect-square w-full overflow-hidden rounded-lg bg-white sm:mb-2 sm:rounded-card">
                           {createElement(menu_image, {
-                            item: rec,
+                            item: with_drawer_photo(rec),
                             className: 'h-full w-full',
                             variant: 'card',
                             fit: 'contain',
                           })}
                         </div>
-                        <p className="mb-1 w-full px-0.5 text-[9px] sm:mb-2 sm:px-1 sm:text-[15px] font-bold leading-tight text-neutral-900 line-clamp-2 transition-colors group-hover:text-accent">
+                        <p className="mb-1 w-full px-0.5 text-[9px] sm:mb-1.5 sm:px-0.5 sm:text-[13px] font-bold leading-tight text-neutral-900 line-clamp-2 transition-colors group-hover:text-accent">
                           {rec.name}
                         </p>
-                        <span className="mt-auto inline-flex rounded-pill bg-surface px-1.5 py-0.5 text-[8px] sm:px-4 sm:py-2 sm:text-sm font-medium font-mono tabular-nums text-neutral-900 transition-colors group-hover:bg-surface/80">
+                        <span className="mt-auto inline-flex rounded-pill bg-surface px-1.5 py-0.5 text-[8px] sm:px-3 sm:py-1 sm:text-xs font-semibold font-mono tabular-nums text-neutral-900 transition-colors group-hover:bg-surface/80">
                           {rec.price} ₽
                         </span>
                       </button>
