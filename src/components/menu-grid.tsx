@@ -395,10 +395,15 @@ export default function MenuGrid({
               )}
 
               {category.trim().toLowerCase() === HOLIDAY_CATEGORY ? (
-                <div className="grid grid-cols-2 min-[1024px]:grid-cols-3 gap-3 sm:gap-4 overflow-visible pt-1">
+                <div className="grid grid-cols-2 min-[1024px]:grid-cols-4 gap-2 gap-y-5 overflow-visible pt-1">
                   {cat_items.map((item) => (
                     <div key={item.id} className="min-w-0 h-full overflow-visible">
                       {createElement(HolidayHeroCard, { item, on_item_click, on_quick_add, student_verified })}
+                    </div>
+                  ))}
+                  {desktop_cells.slice(cat_items.length).map((_, idx) => (
+                    <div key={`empty-${category}-${idx}`} className="hidden min-[1024px]:block">
+                      {empty_cell(`empty-${category}-${idx}`)}
                     </div>
                   ))}
                 </div>

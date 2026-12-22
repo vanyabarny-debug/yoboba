@@ -1719,7 +1719,7 @@ export default function HomeClient({
 
       {!is_admin_edit && createElement(KimryThermometer)}
 
-      {!is_admin_edit && (() => {
+      {(() => {
         const coffee_items = menu.filter(
           (i) => i.is_available !== false && i.archived !== true && i.category === 'кофе'
         );
@@ -1727,7 +1727,7 @@ export default function HomeClient({
           ? Math.min(...coffee_items.map((i) => i.price))
           : 220;
         return (
-          <div className="page-shell pb-3 min-[1024px]:pb-4">
+          <div className="page-shell relative pb-3 min-[1024px]:pb-4">
             <button
               type="button"
               onClick={() => {
