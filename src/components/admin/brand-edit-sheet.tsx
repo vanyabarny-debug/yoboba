@@ -27,6 +27,20 @@ type props = {
   on_save: (settings: brand_settings) => brand_settings | void;
 };
 
+const menu_text_rows = [
+  { label: 'категории', size: 'cat_heading_size', weight: 'cat_heading_weight', min: 16, max: 36 },
+  { label: 'названия напитков', size: 'item_title_size', weight: 'item_title_weight', min: 12, max: 24 },
+  { label: 'цены', size: 'item_price_size', weight: 'item_price_weight', min: 12, max: 24 },
+] as const;
+
+const menu_weight_options = [
+  { value: 500, label: 'обычный' },
+  { value: 600, label: 'полужирный' },
+  { value: 700, label: 'жирный' },
+  { value: 800, label: 'очень жирный' },
+  { value: 900, label: 'максимум' },
+];
+
 function color_field({
   label,
   value,
@@ -404,6 +418,40 @@ export default function BrandEditSheet({ open, focus = 'all', on_close, on_save 
                   <span>крупнее</span>
                 </span>
               </label>
+            </div>
+            <div className="space-y-3 rounded-2xl bg-neutral-50 p-3">
+              <p className="text-xs font-semibold text-neutral-700">текст меню</p>
+              {menu_text_rows.map((row) => (
+                <div key={row.label} className="grid grid-cols-[1fr_auto] items-center gap-2">
+                  <label className="block space-y-1">
+                    <span className="flex items-center justify-between text-xs text-neutral-500">
+                      <span>{row.label}</span>
+                      <span className="font-mono text-neutral-700">{draft[row.size]}px</span>
+                    </span>
+                    <input
+                      type="range"
+                      min={row.min}
+                      max={row.max}
+                      step={1}
+                      value={draft[row.size]}
+                      onChange={(e) => set_draft({ ...draft, [row.size]: Number(e.target.value) })}
+                      className="w-full accent-[var(--color-accent)]"
+                    />
+                  </label>
+                  <select
+                    aria-label={`жирность: ${row.label}`}
+                    value={draft[row.weight]}
+                    onChange={(e) => set_draft({ ...draft, [row.weight]: Number(e.target.value) })}
+                    className="rounded-xl border border-surface bg-white px-2 py-1.5 text-xs"
+                  >
+                    {menu_weight_options.map((w) => (
+                      <option key={w.value} value={w.value}>
+                        {w.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
             </div>
           </>
         )}

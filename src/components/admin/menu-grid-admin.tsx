@@ -210,13 +210,13 @@ function AdminDishCard({
                   set_editing_name(false);
                 }
               }}
-              className="w-full rounded-lg border border-accent/40 px-2 py-1 text-[15px] font-bold text-center"
+              className="menu-item-title w-full rounded-lg border border-accent/40 px-2 py-1 text-center"
             />
           ) : (
             <button
               type="button"
               onClick={() => on_item_click(item)}
-              className="font-bold text-[15px] leading-snug text-neutral-900 line-clamp-2 w-full"
+              className="menu-item-title text-neutral-900 leading-snug line-clamp-2 w-full"
             >
               {item.name}
             </button>
@@ -252,7 +252,7 @@ function AdminDishCard({
               className="w-24 rounded-pill border border-accent/40 bg-surface px-3 py-2 text-sm font-medium text-center"
             />
           ) : (
-            <span className="inline-flex rounded-pill bg-surface px-4 py-2 text-sm font-medium text-neutral-900">
+            <span className="menu-item-price inline-flex rounded-pill bg-surface px-4 py-2 text-neutral-900">
               {item.price} ₽
             </span>
           )}
@@ -365,7 +365,7 @@ export default function MenuGridAdmin({
           >
             {!active_category && (
               <div className="flex items-center justify-between mb-4 sm:mb-5">
-                <h2 className={category_heading_class_name(heading_style, 'text-xl sm:text-2xl font-bold capitalize')}>
+                <h2 className={category_heading_class_name(heading_style, 'menu-cat-heading capitalize')}>
                   {category}
                 </h2>
                 <button

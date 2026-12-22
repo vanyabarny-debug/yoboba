@@ -114,7 +114,7 @@ function DishCard({
             })}
         </div>
         <p
-          className={`font-extrabold text-[16px] sm:text-[17px] leading-snug w-full px-1 mb-1 line-clamp-2 min-[1024px]:mb-0 min-[1024px]:min-h-[2.75rem] transition-colors ${
+          className={`menu-item-title leading-snug w-full px-1 mb-1 line-clamp-2 min-[1024px]:mb-0 min-[1024px]:min-h-[2.75rem] transition-colors ${
             available ? 'text-neutral-900 group-hover:text-accent' : 'text-neutral-400'
           }`}
         >
@@ -129,7 +129,7 @@ function DishCard({
           type="button"
           disabled={!available}
           onClick={() => (available ? on_item_click(item) : undefined)}
-          className={`inline-flex rounded-pill px-4 py-2 text-[16px] sm:text-[17px] font-black tabular-nums transition-colors ${
+          className={`menu-item-price inline-flex rounded-pill px-4 py-2 tabular-nums transition-colors ${
             available
               ? 'bg-surface text-neutral-900 hover:bg-surface/80'
               : 'bg-surface/60 text-neutral-400 cursor-not-allowed'
@@ -244,7 +244,7 @@ function HolidayHeroCard({
             })}
         </div>
 
-        <p className="mt-1.5 w-full px-3 text-[16px] sm:text-[17px] font-extrabold leading-snug text-white line-clamp-2 min-h-[2.6rem]">
+        <p className="menu-item-title mt-1.5 w-full px-3 leading-snug text-white line-clamp-2 min-h-[2.6rem]">
           <span className="inline-flex items-center justify-center gap-1">
             <span>{item.name}</span>
             {createElement(menu_temp_marks, { item, size: 13 })}
@@ -257,7 +257,7 @@ function HolidayHeroCard({
           type="button"
           disabled={!available}
           onClick={() => (available ? on_item_click(item) : undefined)}
-          className={`inline-flex items-center rounded-full px-3 py-2 text-[16px] sm:text-[17px] font-black tabular-nums transition-opacity ${
+          className={`menu-item-price inline-flex items-center rounded-full px-3 py-2 tabular-nums transition-opacity ${
             available ? 'text-white hover:opacity-80' : 'text-white/60 cursor-not-allowed'
           }`}
           aria-label={`${item.name}, ${pay_price} рублей — подробнее`}

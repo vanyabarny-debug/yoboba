@@ -71,6 +71,13 @@ export type brand_settings = {
   logo_tracking: number;
   /** масштаб игровых заголовков (1 = 100%) */
   display_scale: number;
+  /** размеры (px) и жирность (500..900) текста в меню */
+  cat_heading_size: number;
+  cat_heading_weight: number;
+  item_title_size: number;
+  item_title_weight: number;
+  item_price_size: number;
+  item_price_weight: number;
 };
 
 function emit_update() {
@@ -117,6 +124,12 @@ export function get_default_brand_settings(): brand_settings {
     logo_weight: DEFAULT_LOGO_WEIGHT as brand_font_weight,
     logo_tracking: DEFAULT_LOGO_TRACKING,
     display_scale: DEFAULT_DISPLAY_SCALE,
+    cat_heading_size: 24,
+    cat_heading_weight: 800,
+    item_title_size: 16,
+    item_title_weight: 800,
+    item_price_size: 16,
+    item_price_weight: 900,
   };
 }
 
@@ -215,7 +228,26 @@ function normalize_settings(parsed: Partial<brand_settings>): brand_settings {
     display_scale: force_style || force_headline_scale
       ? defaults.display_scale
       : normalize_scale(parsed.display_scale, defaults.display_scale),
+    cat_heading_size: normalize_px(parsed.cat_heading_size, defaults.cat_heading_size, 16, 36),
+    cat_heading_weight: normalize_weight(parsed.cat_heading_weight, defaults.cat_heading_weight),
+    item_title_size: normalize_px(parsed.item_title_size, defaults.item_title_size, 12, 24),
+    item_title_weight: normalize_weight(parsed.item_title_weight, defaults.item_title_weight),
+    item_price_size: normalize_px(parsed.item_price_size, defaults.item_price_size, 12, 24),
+    item_price_weight: normalize_weight(parsed.item_price_weight, defaults.item_price_weight),
   };
+}
+
+function normalize_px(value: unknown, fallback: number, min: number, max: number) {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function normalize_weight(value: unknown, fallback: number) {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  const snapped = Math.round(n / 100) * 100;
+  return Math.max(400, Math.min(900, snapped));
 }
 
 export function get_brand_settings(): brand_settings {
@@ -323,4 +355,10 @@ export function apply_brand_theme(settings?: brand_settings) {
   root.style.setProperty('--brand-font-logo-tracking', `${s.logo_tracking}em`);
   root.style.setProperty('--brand-font-display-scale', String(s.display_scale));
   root.style.setProperty('--brand-font-body-weight', '700');
+  root.style.setProperty('--menu-cat-heading-size', `${s.cat_heading_size}px`);
+  root.style.setProperty('--menu-cat-heading-weight', String(s.cat_heading_weight));
+  root.style.setProperty('--menu-item-title-size', `${s.item_title_size}px`);
+  root.style.setProperty('--menu-item-title-weight', String(s.item_title_weight));
+  root.style.setProperty('--menu-item-price-size', `${s.item_price_size}px`);
+  root.style.setProperty('--menu-item-price-weight', String(s.item_price_weight));
 }

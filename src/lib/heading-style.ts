@@ -19,7 +19,7 @@ export function resolve_heading_style(
 /** классы для заголовка категории меню */
 export function category_heading_class_name(
   style: heading_style,
-  extra = 'text-2xl sm:text-[26px] font-extrabold mb-4 sm:mb-5'
+  extra = 'menu-cat-heading mb-4 sm:mb-5'
 ) {
   if (style === 'playful') {
     return `font-heading-playful font-display-scaled ${extra}`;

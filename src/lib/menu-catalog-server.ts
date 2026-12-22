@@ -13,7 +13,11 @@ type menu_catalog_row = {
   store: menu_store;
 };
 
-function merge_items(previous: menu_item[], incoming: menu_item[]) {
+function merge_items(previous: menu_item[], incoming: menu_item[], keep_incoming_order = false) {
+  if (keep_incoming_order) {
+    const incoming_ids = new Set(incoming.map((item) => item.id));
+    return [...incoming, ...previous.filter((item) => !incoming_ids.has(item.id))];
+  }
   const by_id = new Map(previous.map((item) => [item.id, item]));
   for (const item of incoming) {
     by_id.set(item.id, item);
@@ -39,7 +43,9 @@ function categories_with_items(base: string[], items: menu_item[]) {
 function merge_stores(previous: menu_store | null, incoming: menu_store, partial = false): menu_store {
   if (!previous) return incoming;
   const removed = new Set([...(previous.removed_item_ids ?? []), ...(incoming.removed_item_ids ?? [])]);
-  const items = merge_items(previous.items ?? [], incoming.items ?? []).filter((item) => !removed.has(item.id));
+  const items = merge_items(previous.items ?? [], incoming.items ?? [], !partial).filter(
+    (item) => !removed.has(item.id)
+  );
   if (partial) {
     return {
       ...previous,

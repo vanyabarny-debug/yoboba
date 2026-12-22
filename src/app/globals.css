@@ -109,6 +109,21 @@ body::-webkit-scrollbar {
   font-synthesis: none;
 }
 
+.menu-cat-heading {
+  font-size: var(--menu-cat-heading-size, 24px);
+  font-weight: var(--menu-cat-heading-weight, 800);
+}
+
+.menu-item-title {
+  font-size: var(--menu-item-title-size, 16px);
+  font-weight: var(--menu-item-title-weight, 800);
+}
+
+.menu-item-price {
+  font-size: var(--menu-item-price-size, 16px);
+  font-weight: var(--menu-item-price-weight, 900);
+}
+
 @keyframes menu-back-arrow-in {
   from {
     opacity: 0;
