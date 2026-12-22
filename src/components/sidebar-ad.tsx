@@ -3,6 +3,7 @@
 import { useEffect, useState, createElement } from 'react';
 import type { sidebar_ad_slide } from '@/lib/types';
 import edit_pencil from '@/components/admin/edit-pencil';
+import SkeletonImg from '@/components/skeleton-img';
 
 type props = {
   slides: sidebar_ad_slide[];
@@ -66,12 +67,10 @@ export default function SidebarAd({
             } ${edit_mode && !slide.is_active && i === idx ? 'brightness-75' : ''}`}
             aria-hidden={i !== idx}
           >
-            <img
+            <SkeletonImg
               src={slide.image_url}
-              alt=""
+              sizes="(max-width: 640px) 100vw, 320px"
               className="absolute inset-0 h-full w-full object-cover"
-              loading="lazy"
-              decoding="async"
             />
             {slide.hide_caption ? null : (
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/55 via-black/25 to-transparent px-4 pb-4 pt-10">

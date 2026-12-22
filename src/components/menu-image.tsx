@@ -4,6 +4,12 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { menu_item } from '@/lib/types';
 import { is_custom_menu_photo } from '@/lib/menu-photo';
 import {
+  can_optimize_image,
+  IMAGE_WIDTHS,
+  optimized_image_url,
+  optimized_src_set,
+} from '@/lib/optimized-image';
+import {
   resolve_menu_item_fallback_image_url,
   resolve_menu_item_image_url,
 } from '@/lib/menu-store';
@@ -21,6 +27,18 @@ function is_unusable_src(src: string | null | undefined) {
   if (src.endsWith('.svg')) return true;
   return false;
 }
+
+const variant_widths = {
+  thumb: IMAGE_WIDTHS.thumb,
+  card: IMAGE_WIDTHS.card,
+  fill: IMAGE_WIDTHS.wide,
+} as const;
+
+const variant_sizes = {
+  thumb: '96px',
+  card: '(max-width: 640px) 50vw, 240px',
+  fill: '(max-width: 640px) 100vw, 640px',
+} as const;
 
 function skeleton({ className = '', fill = false }: { className?: string; fill?: boolean }) {
   return (
@@ -48,6 +66,8 @@ function MenuImageInner({
   const [src, set_src] = useState(() => (is_unusable_src(primary) ? fallback : primary));
   const [failed, set_failed] = useState(() => is_unusable_src(src));
   const [loaded, set_loaded] = useState(false);
+  /** оптимизатор не отдал картинку — грузим исходный файл */
+  const [raw, set_raw] = useState(false);
   const img_ref = useRef<HTMLImageElement>(null);
   const fill = variant === 'fill';
   const object_fit = fit === 'contain' ? 'object-contain' : 'object-cover';
@@ -59,16 +79,22 @@ function MenuImageInner({
     set_src(next);
     set_failed(is_unusable_src(next));
     set_loaded(false);
+    set_raw(false);
   }
+
+  const widths = variant_widths[variant];
+  const optimize = !raw && can_optimize_image(src);
+  const display_src = src && optimize ? optimized_image_url(src, widths[widths.length - 1]) : src;
+  const src_set = src && optimize ? optimized_src_set(src, widths) : undefined;
 
   // из кэша браузера load может прийти до onLoad — проверяем complete
   useEffect(() => {
-    if (!src || failed) return;
+    if (!display_src || failed) return;
     const el = img_ref.current;
     if (el && el.complete && el.naturalWidth > 0) {
       set_loaded(true);
     }
-  }, [src, failed]);
+  }, [display_src, failed]);
 
   if (failed || !src) {
     return skeleton({ className, fill });
@@ -85,20 +111,28 @@ function MenuImageInner({
       )}
       <img
         ref={img_ref}
-        src={src}
+        src={display_src ?? undefined}
+        srcSet={src_set}
+        sizes={src_set ? variant_sizes[variant] : undefined}
         alt={item.name}
         width={800}
         height={800}
         className={`absolute inset-0 h-full w-full ${object_fit} object-center transition-opacity duration-300 ${
           loaded ? 'opacity-100' : 'opacity-0'
         }`}
-        loading={variant === 'thumb' ? 'lazy' : 'eager'}
+        loading={fill ? 'eager' : 'lazy'}
         decoding="async"
         draggable={false}
         onLoad={() => set_loaded(true)}
         onError={() => {
+          if (optimize) {
+            set_raw(true);
+            set_loaded(false);
+            return;
+          }
           if (fallback && src !== fallback) {
             set_src(fallback);
+            set_raw(false);
             set_loaded(false);
             return;
           }

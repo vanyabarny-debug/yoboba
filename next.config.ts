@@ -15,6 +15,10 @@ const next_config: NextConfig = {
   experimental: {
     proxyClientMaxBodySize: '50mb',
   },
+  images: {
+    // ?v= в адресах меню и акций сбрасывает кэш после замены фото — без search Next отвечает 400
+    localPatterns: [{ pathname: '/images/**' }, { pathname: '/api/promo-media/**' }],
+  },
   headers: async () => [
     {
       source: '/service-worker.js',

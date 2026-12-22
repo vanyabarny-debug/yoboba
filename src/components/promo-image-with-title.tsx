@@ -68,6 +68,7 @@ export default function promo_image_with_title({
   const is_video = is_promo_video_url(promo.image_url);
   const preview_gif = is_video && mode === 'preview' ? promo_video_preview_gif(promo.image_url) : null;
   const poster = is_video ? promo_video_poster(promo.image_url) : undefined;
+  const img_sizes = mode === 'preview' ? '(max-width: 640px) 40vw, 200px' : '(max-width: 640px) 100vw, 640px';
 
   return (
     <div className={`relative size-full overflow-hidden ${className}`}>
@@ -117,6 +118,7 @@ export default function promo_image_with_title({
       ) : (
         <SkeletonImg
           src={promo.image_url}
+          sizes={img_sizes}
           className="absolute inset-0 size-full object-cover object-center select-none"
           style={img_style}
         />
