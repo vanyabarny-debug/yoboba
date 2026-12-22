@@ -163,10 +163,11 @@ function DishCard({
 
 const HOLIDAY_CATEGORY = 'новогодние новинки';
 
+/** по названию: у живой позиции может быть сгенерированный id */
 const holiday_card_bg: Record<string, string> = {
-  glintvein: '#8e1b22',
-  'masala-chai': '#194a3a',
-  'cinnabon-popcorn': '#009a93',
+  глинтвейн: '#8e1b22',
+  'масала чай': '#194a3a',
+  'синнабон попкорн': '#009a93',
 };
 
 function HolidayHeroCard({
@@ -187,7 +188,7 @@ function HolidayHeroCard({
   const list_price = holiday_list_price(item);
   const pay_price = student_line_price(list_price, item, student_verified);
   const has_multi_volumes = (item.volumes?.length ?? 0) > 1;
-  const bg = holiday_card_bg[item.id] ?? '#1f2937';
+  const bg = holiday_card_bg[item.name.trim().toLowerCase()] ?? '#1f2937';
 
   function quick_add() {
     if (!on_quick_add) return;
@@ -256,10 +257,8 @@ function HolidayHeroCard({
           type="button"
           disabled={!available}
           onClick={() => (available ? on_item_click(item) : undefined)}
-          className={`inline-flex items-center rounded-full px-4 py-2 text-[14px] font-extrabold tabular-nums transition-colors ${
-            available
-              ? 'bg-neutral-950/75 text-white hover:bg-neutral-950/90'
-              : 'bg-neutral-950/40 text-white/60 cursor-not-allowed'
+          className={`inline-flex items-center rounded-full px-3 py-2 text-[15px] font-extrabold tabular-nums transition-opacity ${
+            available ? 'text-white hover:opacity-80' : 'text-white/60 cursor-not-allowed'
           }`}
           aria-label={`${item.name}, ${pay_price} рублей — подробнее`}
         >
@@ -272,7 +271,7 @@ function HolidayHeroCard({
           <button
             type="button"
             onClick={quick_add}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-950/75 text-white hover:bg-neutral-950/90 transition-colors"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white hover:opacity-80 transition-opacity"
             aria-label={`быстро добавить ${item.name} в корзину`}
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
