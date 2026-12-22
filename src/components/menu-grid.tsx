@@ -161,6 +161,130 @@ function DishCard({
   );
 }
 
+const HOLIDAY_CATEGORY = 'новогодние новинки';
+
+const holiday_card_bg: Record<string, string> = {
+  glintvein: '#8e1b22',
+  'masala-chai': '#194a3a',
+  'cinnabon-popcorn': '#009a93',
+};
+
+function HolidayHeroCard({
+  item,
+  on_item_click,
+  on_quick_add,
+  student_verified = false,
+}: {
+  item: menu_item;
+  on_item_click: (item: menu_item) => void;
+  on_quick_add?: (item: menu_item) => void;
+  student_verified?: boolean;
+}) {
+  const available = item_is_effectively_available(item);
+  const stock_qty = item_stock_qty(item);
+  const show_stock = item_show_stock_left(item);
+  const image_ref = useRef<HTMLDivElement>(null);
+  const list_price = holiday_list_price(item);
+  const pay_price = student_line_price(list_price, item, student_verified);
+  const has_multi_volumes = (item.volumes?.length ?? 0) > 1;
+  const bg = holiday_card_bg[item.id] ?? '#1f2937';
+
+  function quick_add() {
+    if (!on_quick_add) return;
+    fly_to_cart(image_ref.current);
+    on_quick_add(item);
+  }
+
+  return (
+    <div className="group relative z-0 flex h-full w-full flex-col items-center text-center hover:z-20 focus-within:z-20">
+      {/* цветная карточка начинается ниже верхушки стакана и пара, как на референсе */}
+      <div
+        className={`pointer-events-none absolute inset-x-0 bottom-0 top-[24%] rounded-[24px] shadow-[0_10px_28px_rgba(15,23,42,0.12)] transition-transform duration-300 group-hover:-translate-y-0.5 ${
+          available ? '' : 'opacity-55 saturate-[0.6]'
+        }`}
+        style={{ backgroundColor: bg }}
+        aria-hidden
+      />
+
+      <button
+        type="button"
+        onClick={() => on_item_click(item)}
+        className="relative z-10 flex w-full flex-1 flex-col items-center text-center"
+      >
+        <div
+          ref={image_ref}
+          className={`relative aspect-[3/4] w-full overflow-visible ${
+            available ? '' : 'opacity-55 saturate-[0.6]'
+          }`}
+        >
+          {createElement(menu_image, {
+            item,
+            className: 'h-full w-full',
+            variant: 'fill',
+            fit: 'contain',
+          })}
+          {!available && (
+            <span className="pointer-events-none absolute inset-x-0 bottom-2 z-30 mx-auto w-max rounded-pill bg-neutral-900/85 px-2.5 py-1 text-[11px] font-bold text-white">
+              нет в наличии
+            </span>
+          )}
+          {show_stock && stock_qty !== null && (
+            <span
+              className={`pointer-events-none absolute inset-x-0 bottom-2 z-30 mx-auto w-max rounded-pill px-2.5 py-1 text-[11px] font-bold text-white ${
+                stock_qty <= 3 ? 'bg-accent' : 'bg-neutral-900/80'
+              }`}
+            >
+              {format_stock_left(stock_qty)}
+            </span>
+          )}
+          {menu_item_has_badge(item) &&
+            createElement(menu_badge_on_card, {
+              text: item.badge_text!,
+            })}
+        </div>
+
+        <p className="mt-1.5 w-full px-3 text-[15px] sm:text-[16px] font-bold leading-snug text-white line-clamp-2 min-h-[2.6rem]">
+          <span className="inline-flex items-center justify-center gap-1">
+            <span>{item.name}</span>
+            {createElement(menu_temp_marks, { item, size: 13 })}
+          </span>
+        </p>
+      </button>
+
+      <div className="relative z-10 mt-2 mb-4 flex shrink-0 items-center justify-center gap-1.5 px-3">
+        <button
+          type="button"
+          disabled={!available}
+          onClick={() => (available ? on_item_click(item) : undefined)}
+          className={`inline-flex items-center rounded-full px-4 py-2 text-[14px] font-extrabold tabular-nums transition-colors ${
+            available
+              ? 'bg-neutral-950/75 text-white hover:bg-neutral-950/90'
+              : 'bg-neutral-950/40 text-white/60 cursor-not-allowed'
+          }`}
+          aria-label={`${item.name}, ${pay_price} рублей — подробнее`}
+        >
+          {has_multi_volumes ? `от ${pay_price} ₽` : `${pay_price} ₽`}
+          {student_verified && pay_price < list_price ? (
+            <span className="ml-1 text-[11px] font-bold text-rose-300">−30%</span>
+          ) : null}
+        </button>
+        {available && on_quick_add && (
+          <button
+            type="button"
+            onClick={quick_add}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-950/75 text-white hover:bg-neutral-950/90 transition-colors"
+            aria-label={`быстро добавить ${item.name} в корзину`}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+            </svg>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function empty_cell(key: string) {
   return (
     <div key={key} aria-hidden className="pointer-events-none invisible">
@@ -243,18 +367,28 @@ export default function MenuGrid({
                 <h2 className={category_heading_class_name(heading_style)}>{category}</h2>
               )}
 
-              <div className="grid grid-cols-2 min-[1024px]:grid-cols-4 gap-2 gap-y-5 overflow-visible">
-                {cat_items.map((item) => (
-                  <div key={item.id} className="min-w-0 min-[1024px]:h-full overflow-visible">
-                    {createElement(DishCard, { item, on_item_click, on_quick_add, student_verified })}
-                  </div>
-                ))}
-                {desktop_cells.slice(cat_items.length).map((_, idx) => (
-                  <div key={`empty-${category}-${idx}`} className="hidden min-[1024px]:block">
-                    {empty_cell(`empty-${category}-${idx}`)}
-                  </div>
-                ))}
-              </div>
+              {category.trim().toLowerCase() === HOLIDAY_CATEGORY ? (
+                <div className="grid grid-cols-2 min-[1024px]:grid-cols-3 gap-3 sm:gap-4 overflow-visible pt-1">
+                  {cat_items.map((item) => (
+                    <div key={item.id} className="min-w-0 h-full overflow-visible">
+                      {createElement(HolidayHeroCard, { item, on_item_click, on_quick_add, student_verified })}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 min-[1024px]:grid-cols-4 gap-2 gap-y-5 overflow-visible">
+                  {cat_items.map((item) => (
+                    <div key={item.id} className="min-w-0 min-[1024px]:h-full overflow-visible">
+                      {createElement(DishCard, { item, on_item_click, on_quick_add, student_verified })}
+                    </div>
+                  ))}
+                  {desktop_cells.slice(cat_items.length).map((_, idx) => (
+                    <div key={`empty-${category}-${idx}`} className="hidden min-[1024px]:block">
+                      {empty_cell(`empty-${category}-${idx}`)}
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
 
             {category_promos.length > 0 &&

@@ -737,7 +737,7 @@ function freshen_menu_photo(url: string | null | undefined): string | null {
     '/images/menu/matcha-latte-tiger.png': '14',
     '/images/menu/matcha-lichi.png': '13',
     '/images/menu/taro.png': '20',
-    '/images/menu/masala-chai.png': '26',
+    '/images/menu/masala-chai.png': '27',
     '/images/menu/medovy-tykvenny-latte.png': '5',
     '/images/menu/kakao.png': '12',
     '/images/menu/original-black-led.png': '25',
@@ -750,7 +750,8 @@ function freshen_menu_photo(url: string | null | undefined): string | null {
     '/images/menu/malinovy-yogurt.png': '13',
     '/images/menu/vanilny-milktea.png': '21',
     '/images/menu/tropichesky-mango.png': '12',
-    '/images/menu/glintvein.png': '27',
+    '/images/menu/glintvein.png': '28',
+    '/images/menu/cinnabon-popcorn.png': '3',
   };
   const version = versions[path];
   if (!version) return url;
