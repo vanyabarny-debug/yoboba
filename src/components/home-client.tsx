@@ -160,6 +160,7 @@ function merge_cart_line(
     options?: {
       volume?: string;
       topping?: number;
+      cheese_cap?: number;
       temp?: drink_temp;
       replace_key?: string;
       combo_picks?: string[];
@@ -169,6 +170,7 @@ function merge_cart_line(
   const combo = is_combo_item(item);
   const volume = combo ? undefined : resolve_volume_id(item, options?.volume);
   const topping = combo ? 0 : (options?.topping ?? 0);
+  const cheese_cap = combo ? 0 : (options?.cheese_cap ?? 0);
   const temp = combo ? undefined : options?.temp;
   const combo_picks = options?.combo_picks;
   const combo_components = options?.combo_components;
@@ -213,6 +215,7 @@ function merge_cart_line(
         quantity: next_qty,
         volume,
         topping,
+        ...(cheese_cap ? { cheese_cap } : {}),
         ...(temp ? { temp } : {}),
         ...(combo_picks?.length ? { combo_picks } : {}),
         ...(combo_components?.length ? { combo_components } : {}),
@@ -227,6 +230,7 @@ function merge_cart_line(
       (l.volume ?? '') === (volume ?? '') &&
       (l.temp ?? '') === (temp ?? '') &&
       (l.topping ?? 0) === topping &&
+      (l.cheese_cap ?? 0) === cheese_cap &&
       (l.combo_picks?.join('|') ?? '') === combo_key &&
       !l.item.id.startsWith('topping-')
   );
@@ -248,6 +252,7 @@ function merge_cart_line(
       quantity: next_qty,
       volume,
       topping,
+      ...(cheese_cap ? { cheese_cap } : {}),
       ...(temp ? { temp } : {}),
       ...(combo_picks?.length ? { combo_picks } : {}),
       ...(combo_components?.length ? { combo_components } : {}),
@@ -956,6 +961,8 @@ export default function HomeClient({
     options?: {
       volume?: string;
       topping?: number;
+      cheese_cap?: number;
+      temp?: drink_temp;
       replace_key?: string;
       combo_picks?: string[];
       combo_components?: order_combo_component[];
@@ -1175,6 +1182,7 @@ export default function HomeClient({
     options?: {
       volume?: string;
       topping?: number;
+      cheese_cap?: number;
       temp?: drink_temp;
       replace_key?: string;
       combo_picks?: string[];
@@ -1212,6 +1220,7 @@ export default function HomeClient({
     options?: {
       volume?: string;
       topping?: number;
+      cheese_cap?: number;
       temp?: drink_temp;
       replace_key?: string;
       combo_picks?: string[];
@@ -1224,6 +1233,7 @@ export default function HomeClient({
     await execute_add(item, qty, {
       volume: options?.volume,
       topping: options?.topping,
+      cheese_cap: options?.cheese_cap,
       temp: options?.temp,
       replace_key,
       combo_picks: options?.combo_picks,

@@ -14,6 +14,7 @@ import {
   get_nutrition,
   get_topping_name,
   get_item_topping_portion_price,
+  get_topping_portion_price_value,
   resolve_volume_id,
 } from '@/lib/product-details';
 import { subscribe_site_content_store } from '@/lib/site-content-store';
@@ -38,7 +39,7 @@ type props = {
   on_add: (
     item: menu_item,
     qty: number,
-    options?: { volume?: string; topping: number; temp?: drink_temp; replace_key?: string }
+    options?: { volume?: string; topping: number; cheese_cap?: number; temp?: drink_temp; replace_key?: string }
   ) => void | Promise<void>;
   /** правка позиции из корзины */
   edit_mode?: boolean;
@@ -46,6 +47,7 @@ type props = {
   initial_qty?: number;
   initial_volume?: string;
   initial_topping?: number;
+  initial_cheese_cap?: number;
   initial_temp?: drink_temp;
   return_to_cart?: boolean;
   on_return_to_cart?: () => void;
@@ -58,6 +60,7 @@ type card_state = {
   qty: number;
   volume: string;
   topping: number;
+  cheese_cap: number;
   temp?: drink_temp;
 };
 
@@ -68,7 +71,7 @@ type history_entry = {
 
 function default_card_state(item?: menu_item | null, temp?: drink_temp): card_state {
   const options = drink_temps(item);
-  return { qty: 1, volume: first_volume_id(item), topping: 0, temp: temp && options.includes(temp) ? temp : options[0] };
+  return { qty: 1, volume: first_volume_id(item), topping: 0, cheese_cap: 0, temp: temp && options.includes(temp) ? temp : options[0] };
 }
 
 /** при открытии карточки (и в «похожих») показываем чистый стакан без праздничного фона */
@@ -103,6 +106,7 @@ export default function ProductDrawer({
   initial_qty = 1,
   initial_volume = '500',
   initial_topping = 0,
+  initial_cheese_cap = 0,
   initial_temp,
   return_to_cart = false,
   on_return_to_cart,
@@ -113,6 +117,7 @@ export default function ProductDrawer({
   const image_ref = useRef<HTMLDivElement>(null);
   const [volume, set_volume] = useState('500');
   const [topping, set_topping] = useState(0);
+  const [cheese_cap, set_cheese_cap] = useState(0);
   const [temp, set_temp] = useState<drink_temp | undefined>(undefined);
   const [nav_item, set_nav_item] = useState<menu_item | null>(null);
   const [history, set_history] = useState<history_entry[]>([]);
@@ -141,11 +146,12 @@ export default function ProductDrawer({
     set_qty(state.qty);
     set_volume(state.volume);
     set_topping(state.topping);
+    set_cheese_cap(state.cheese_cap);
     set_temp(state.temp);
   }
 
   function snapshot_card_state(): card_state {
-    return { qty, volume, topping, temp };
+    return { qty, volume, topping, cheese_cap, temp };
   }
 
   const [item_seen, set_item_seen] = useState<menu_item | null | undefined>(undefined);
@@ -207,6 +213,7 @@ export default function ProductDrawer({
     initial_qty,
     initial_volume,
     initial_topping,
+    initial_cheese_cap,
     initial_temp,
   };
   const [card_for, set_card_for] = useState<typeof card_src | null>(null);
@@ -218,6 +225,7 @@ export default function ProductDrawer({
     card_for.initial_qty !== initial_qty ||
     card_for.initial_volume !== initial_volume ||
     card_for.initial_topping !== initial_topping ||
+    card_for.initial_cheese_cap !== initial_cheese_cap ||
     card_for.initial_temp !== initial_temp
   ) {
     set_card_for(card_src);
@@ -230,6 +238,7 @@ export default function ProductDrawer({
           ? resolve_volume_id(item, initial_volume) ?? first_volume_id(item)
           : first_volume_id(item),
         topping: Math.max(0, initial_topping),
+        cheese_cap: Math.max(0, initial_cheese_cap),
         temp: initial_temp ?? drink_temps(item)[0],
       });
     } else {
@@ -262,14 +271,16 @@ export default function ProductDrawer({
   const volume_ml = volume_options.find((v) => String(v.ml) === volume)?.ml ?? volume_options[0]?.ml ?? 500;
   const topping_max = Math.max(4, Math.round(volume_ml / 60));
   const topping_used = show_toppings ? topping : 0;
+  const cheese_cap_used = show_toppings ? cheese_cap : 0;
   const volume_used = show_volumes ? volume : undefined;
 
   const topping_price = active_item ? get_item_topping_portion_price(active_item) : 0;
+  const cheese_cap_price = get_topping_portion_price_value();
 
   const full_unit = useMemo(() => {
     if (!active_item) return 0;
-    return configured_unit_price(active_item, volume_used, topping_used);
-  }, [active_item, volume_used, topping_used, topping_price, meta_tick]);
+    return configured_unit_price(active_item, volume_used, topping_used) + cheese_cap_used * cheese_cap_price;
+  }, [active_item, volume_used, topping_used, cheese_cap_used, topping_price, cheese_cap_price, meta_tick]);
   const frost_pct = useFrostDiscount();
   const unit_price = guest_line_price(
     full_unit,
@@ -359,6 +370,7 @@ export default function ProductDrawer({
       await on_add(active_item, qty, {
         ...(volume_used ? { volume: volume_used } : {}),
         topping: topping_used,
+        ...(cheese_cap_used ? { cheese_cap: cheese_cap_used } : {}),
         ...(temp ? { temp } : {}),
         ...(replace_key ? { replace_key } : {}),
       });
@@ -389,7 +401,7 @@ export default function ProductDrawer({
         onClick={handle_back}
       />
 
-      <div className="relative flex h-full w-full max-w-[940px] sm:mx-4 sm:block sm:h-auto">
+      <div className="relative flex h-full w-full max-w-[880px] sm:mx-4 sm:block sm:h-auto">
         <button
           type="button"
           aria-label={show_back_arrow ? 'назад' : 'закрыть'}
@@ -407,20 +419,32 @@ export default function ProductDrawer({
           )}
         </button>
         <div
-          className={`product-panel product-panel-sheet relative flex h-full w-full flex-col bg-white shadow-[0_24px_80px_rgba(0,0,0,0.22)] sm:h-auto sm:max-h-[min(94vh,760px)] sm:flex-row sm:overflow-hidden sm:rounded-[28px] ${sheet_open ? 'is-visible' : ''}`}
+          className={`product-panel product-panel-sheet relative flex h-full w-full flex-col bg-white shadow-[0_24px_80px_rgba(0,0,0,0.22)] sm:h-[min(84vh,460px)] sm:max-h-none sm:flex-row sm:overflow-hidden sm:rounded-[28px] ${sheet_open ? 'is-visible' : ''}`}
           {...sheet_props}
         >
-          <div className="relative z-20 w-full shrink-0 overflow-visible pt-3 px-3 sm:flex sm:w-[44%] sm:items-center sm:justify-center sm:p-6">
+          <div className="relative z-20 w-full shrink-0 overflow-visible p-0 sm:aspect-square sm:h-full sm:w-auto">
             <div
               ref={image_ref}
-              className="relative aspect-square w-full overflow-hidden rounded-[20px] bg-white sm:rounded-[24px]"
+              className="relative aspect-square w-full overflow-hidden rounded-none bg-white sm:h-full"
             >
               {createElement(menu_image, {
                 item: with_drawer_photo(active_item),
                 className: 'h-full w-full',
                 variant: 'fill',
-                fit: 'contain',
+                fit: 'cover',
               })}
+              {frost_wins && unit_price < full_unit && (
+                <span
+                  className="pointer-events-none absolute left-3 top-[max(0.75rem,var(--safe-top))] z-30 rounded-pill px-4 py-2 text-[22px] sm:left-4 sm:top-4 sm:px-3.5 sm:py-1.5 sm:text-[18px] font-black leading-none tabular-nums text-white"
+                  style={{ backgroundColor: FROST_BLUE }}
+                >
+                  −{frost_pct}%
+                </span>
+              )}
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-white via-white/65 to-transparent sm:hidden"
+              />
             </div>
             {menu_item_has_badge(active_item) &&
               createElement(menu_badge_on_card, {
@@ -444,12 +468,15 @@ export default function ProductDrawer({
             </button>
           </div>
 
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden sm:overflow-visible">
-            <div ref={body_ref} className="product-panel-body flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y px-5 py-4 sm:overflow-visible sm:overscroll-auto sm:px-7 sm:py-6">
-              <div className="pr-10 sm:pr-0">
-                <h3 className="flex flex-wrap items-center gap-1.5 text-2xl sm:text-[32px] font-bold leading-tight text-neutral-900">
-                  <span>{active_item.name}</span>
-                  {createElement(menu_temp_marks, { item: active_item, size: 18 })}
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-gradient-to-b from-white via-white/80 to-transparent backdrop-blur-[2px]"
+            />
+            <div ref={body_ref} className="product-panel-body relative flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y px-5 pt-8 pb-[195px] sm:px-7 sm:pt-9 sm:pb-[175px]">
+              <div>
+                <h3 className="text-[26px] sm:text-[30px] font-extrabold leading-[1.15] tracking-tight text-neutral-900">
+                  {active_item.name}
                 </h3>
                 {item_show_stock_left(active_item) && item_stock_qty(active_item) !== null && (
                   <p
@@ -463,10 +490,10 @@ export default function ProductDrawer({
                 {!item_is_effectively_available(active_item) && (
                   <p className="mt-2 text-sm font-bold text-neutral-400">нет в наличии</p>
                 )}
-                {(show_volumes && volume_options.length > 0) || drink_temps(active_item).length > 0 ? (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
+                {(show_volumes && volume_options.length > 0) || drink_temps(active_item).length > 1 ? (
+                <div className="mt-4 flex flex-wrap items-center gap-2">
                 {show_volumes && volume_options.length > 0 && (
-                <div className="inline-flex max-w-full flex-wrap rounded-full border border-black/[0.08] bg-white p-0.5">
+                <div className="inline-flex max-w-full flex-wrap rounded-full bg-neutral-100 p-1">
                   {volume_options.map((option) => {
                     const id = String(option.ml);
                     const active = id === volume;
@@ -475,10 +502,10 @@ export default function ProductDrawer({
                         key={id}
                         type="button"
                         onClick={() => set_volume(id)}
-                        className={`rounded-full px-3.5 py-1.5 text-sm transition-all ${
+                        className={`rounded-full px-4 py-1.5 text-sm transition-all ${
                           active
-                            ? 'bg-accent text-accent-foreground font-semibold shadow-[0_2px_8px_rgba(255,107,107,0.28)]'
-                            : 'text-neutral-600 hover:text-neutral-900'
+                            ? 'bg-white text-neutral-900 font-semibold shadow-[0_1px_4px_rgba(0,0,0,0.1)]'
+                            : 'text-neutral-500 hover:text-neutral-800'
                         }`}
                       >
                         {option.ml} мл
@@ -487,7 +514,7 @@ export default function ProductDrawer({
                   })}
                 </div>
                 )}
-                {createElement(menu_temp_choice, {
+                {drink_temps(active_item).length > 1 && createElement(menu_temp_choice, {
                   options: drink_temps(active_item),
                   value: temp,
                   on_change: set_temp,
@@ -509,7 +536,7 @@ export default function ProductDrawer({
               </div>
 
               {show_toppings && (
-              <div className="mt-7">
+              <div className="mt-6 space-y-3.5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <p className="text-[15px] font-medium text-neutral-700">
@@ -557,6 +584,38 @@ export default function ProductDrawer({
                     </button>
                   </div>
                 </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-[15px] font-medium text-neutral-700">
+                    сырная шапка{' '}
+                    <span className="font-bold font-mono tabular-nums text-neutral-900">
+                      +{cheese_cap > 0 ? cheese_cap * cheese_cap_price : cheese_cap_price} ₽
+                    </span>
+                  </p>
+                  <div className="flex shrink-0 items-center gap-1 rounded-full border border-black/[0.08] bg-white p-1">
+                    <button
+                      type="button"
+                      onClick={() => set_cheese_cap((c) => Math.max(0, c - 1))}
+                      disabled={cheese_cap === 0}
+                      aria-label="меньше сырной шапки"
+                      className="flex h-9 w-9 items-center justify-center rounded-full text-lg text-neutral-800 transition-opacity disabled:opacity-30"
+                    >
+                      −
+                    </button>
+                    <span className="w-7 text-center text-sm font-semibold font-mono tabular-nums">
+                      {cheese_cap}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => set_cheese_cap((c) => Math.min(2, c + 1))}
+                      disabled={cheese_cap >= 2}
+                      aria-label="больше сырной шапки"
+                      className="flex h-9 w-9 items-center justify-center rounded-full text-lg text-neutral-800 transition-opacity disabled:opacity-30"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
               </div>
               )}
 
@@ -592,7 +651,7 @@ export default function ProductDrawer({
               )}
             </div>
 
-            <div className="shrink-0 border-t border-[#ececf0] bg-white px-5 py-4 pb-[max(1rem,var(--safe-bottom))] sm:px-7 sm:py-5 sm:pb-5">
+            <div className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-b from-white/35 via-white/80 to-white/95 px-5 pt-11 pb-[max(1rem,var(--safe-bottom))] backdrop-blur-md [mask-image:linear-gradient(to_bottom,transparent,black_44px)] sm:px-7 sm:pt-11 sm:pb-5">
               <div className="min-[1024px]:hidden">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <p className="text-sm font-medium text-neutral-500">количество</p>
@@ -634,19 +693,33 @@ export default function ProductDrawer({
                         ? `сохранить за ${total_price} рублей`
                         : `в корзину за ${total_price} рублей`
                     }
-                    className="inline-flex items-center gap-2 rounded-pill bg-accent px-6 py-3 text-accent-foreground hover:opacity-95 transition-opacity disabled:cursor-not-allowed disabled:opacity-45"
+                    style={frost_wins && unit_price < full_unit ? { backgroundColor: FROST_BLUE } : undefined}
+                    className={`inline-flex items-center gap-2 rounded-pill px-6 py-3 hover:opacity-95 transition-opacity disabled:cursor-not-allowed disabled:opacity-45 ${
+                      frost_wins && unit_price < full_unit ? 'text-white' : 'bg-accent text-accent-foreground'
+                    }`}
                   >
                     {!is_cart_edit && <span className="text-xl font-bold leading-none">+</span>}
                     <span className="text-base font-semibold">
                       {is_cart_edit ? 'сохранить' : 'в корзину'}
                     </span>
-                    <span className="text-base font-semibold font-mono tabular-nums">
-                      {total_price} ₽
-                    </span>
+                    {frost_wins && unit_price < full_unit ? (
+                      <>
+                        <span className="text-sm font-medium font-mono tabular-nums line-through opacity-75">
+                          {full_unit * qty} ₽
+                        </span>
+                        <span className="text-base font-extrabold font-mono tabular-nums">
+                          {total_price} ₽
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-base font-semibold font-mono tabular-nums">
+                        {total_price} ₽
+                      </span>
+                    )}
                   </button>
                 </div>
-                {discount_label ? (
-                  <p className="text-center text-[12px] font-medium" style={{ color: discount_label.color }}>
+                {discount_label && !(frost_wins && unit_price < full_unit) ? (
+                  <p className="mt-1.5 text-center text-[12px] font-medium" style={{ color: discount_label.color }}>
                     {discount_label.text}
                   </p>
                 ) : null}
@@ -687,11 +760,28 @@ export default function ProductDrawer({
                   type="button"
                   onClick={handle_add_to_cart}
                   disabled={!item_is_effectively_available(active_item)}
-                  className="w-full rounded-pill bg-accent py-4 text-base font-semibold text-accent-foreground shadow-[0_8px_24px_rgba(4,104,240,0.28)] hover:opacity-95 transition-opacity disabled:cursor-not-allowed disabled:opacity-45"
+                  style={frost_wins && unit_price < full_unit ? { backgroundColor: FROST_BLUE } : undefined}
+                  className={`flex w-full items-center justify-center gap-2 rounded-pill py-4 text-base font-semibold hover:opacity-95 transition-opacity disabled:cursor-not-allowed disabled:opacity-45 ${
+                    frost_wins && unit_price < full_unit
+                      ? 'text-white shadow-[0_8px_24px_rgba(14,165,233,0.3)]'
+                      : 'bg-accent text-accent-foreground shadow-[0_8px_24px_rgba(4,104,240,0.28)]'
+                  }`}
                 >
-                  {is_cart_edit ? 'сохранить' : 'в корзину'} · {total_price} ₽
+                  <span>{is_cart_edit ? 'сохранить' : 'в корзину'}</span>
+                  {frost_wins && unit_price < full_unit ? (
+                    <>
+                      <span className="text-sm font-medium font-mono tabular-nums line-through opacity-75">
+                        {full_unit * qty} ₽
+                      </span>
+                      <span className="font-extrabold font-mono tabular-nums">
+                        {total_price} ₽
+                      </span>
+                    </>
+                  ) : (
+                    <span>· {total_price} ₽</span>
+                  )}
                 </button>
-                {discount_label ? (
+                {discount_label && !(frost_wins && unit_price < full_unit) ? (
                   <p className="mt-2 text-center text-[12px] font-medium" style={{ color: discount_label.color }}>
                     {discount_label.text}
                   </p>

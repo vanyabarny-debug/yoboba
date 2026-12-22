@@ -20,7 +20,11 @@ import {
   FREE_DRINK_BONUS_THRESHOLD,
 } from '@/lib/cart-summary';
 import { kopi_boby_name } from '@/components/kopi-boby';
-import { configured_unit_price, get_topping_name } from '@/lib/product-details';
+import {
+  configured_unit_price,
+  get_topping_name,
+  get_topping_portion_price_value,
+} from '@/lib/product-details';
 import { drink_temp_label, type drink_temp } from '@/components/menu-temp-marks';
 import { format_combo_picks } from '@/lib/combo';
 import type { order_combo_component, store_spot } from '@/lib/types';
@@ -36,6 +40,8 @@ export type cart_line = {
   temp?: drink_temp;
   /** порций топпинга на 1 шт */
   topping?: number;
+  /** порций сырной шапки на 1 шт */
+  cheese_cap?: number;
   /** выбранные напитки в комбо (названия) */
   combo_picks?: string[];
   /** разложение комбо для склада */
@@ -46,10 +52,11 @@ export function cart_line_unit_price(line: cart_line): number {
   if (line.combo_picks?.length || line.combo_components?.length) {
     return Math.max(0, Math.round(line.item.price));
   }
+  const cap_extra = (line.cheese_cap ?? 0) * get_topping_portion_price_value();
   if (line.volume == null && (line.topping == null || line.topping === 0)) {
-    return line.item.price;
+    return line.item.price + cap_extra;
   }
-  return configured_unit_price(line.item, line.volume, line.topping ?? 0);
+  return configured_unit_price(line.item, line.volume, line.topping ?? 0) + cap_extra;
 }
 
 export function cart_line_pay_price(line: cart_line, student_verified = false, frost_pct = 0): number {
@@ -292,11 +299,15 @@ export default function CartDrawer({
                   (line.topping ?? 0) > 0
                     ? `+${line.topping}× ${get_topping_name(line.item)}`
                     : null;
+                const cheese_cap_label =
+                  (line.cheese_cap ?? 0) > 0
+                    ? (line.cheese_cap === 1 ? '+сырная шапка' : `+${line.cheese_cap}× сырная шапка`)
+                    : null;
                 const combo_label =
                   line.combo_picks && line.combo_picks.length > 0
                     ? format_combo_picks(line.combo_picks)
                     : null;
-                const meta = [volume_label, temp_label, topping_label, combo_label, line.item.category]
+                const meta = [volume_label, temp_label, topping_label, cheese_cap_label, combo_label, line.item.category]
                   .filter(Boolean)
                   .join(' · ');
                 return (

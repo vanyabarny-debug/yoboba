@@ -122,7 +122,7 @@ export function menu_temp_choice({
 }) {
   if (options.length === 0) return null;
   return (
-    <div className="inline-flex rounded-full border border-black/[0.08] bg-white p-0.5" role="group" aria-label="температура">
+    <div className="inline-flex rounded-full bg-neutral-100 p-1" role="group" aria-label="температура">
       {options.map((option) => {
         const active = option === value;
         return (
@@ -132,14 +132,10 @@ export function menu_temp_choice({
             aria-pressed={active}
             aria-label={drink_temp_label(option)}
             onClick={() => on_change(option)}
-            className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
+            className={`flex h-8 w-8 items-center justify-center rounded-full transition-all ${
               active
-                ? option === 'cold'
-                  ? 'bg-sky-500 text-white'
-                  : 'bg-rose-500 text-white'
-                : option === 'cold'
-                  ? 'text-sky-500 hover:bg-sky-50'
-                  : 'text-rose-500 hover:bg-rose-50'
+                ? 'bg-white text-neutral-900 shadow-[0_1px_4px_rgba(0,0,0,0.1)]'
+                : 'text-neutral-500 hover:text-neutral-800'
             }`}
           >
             {temp_icon(option, size)}
