@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, createElement, type ReactNode } from 'react';
 import { useHydrated } from '@/lib/use-hydrated';
-import ClearCacheButton from '@/components/clear-cache-button';
 import { create_client } from '@/lib/supabase/client';
 import { is_supabase_configured } from '@/lib/supabase/config';
 import { get_demo_user, clear_session, create_demo_user } from '@/lib/demo-auth';
@@ -379,6 +378,9 @@ export default function SellerBoard() {
   const router = useRouter();
   const [tab, set_tab] = useState<tab>('work');
   const [rights, set_rights] = useState<seller_access>(default_seller_access);
+  /** пока не знаем, кто зашёл: не показываем окно «кто на смене» креатору */
+  const [access_ready, set_access_ready] = useState(false);
+  const [creator_only, set_creator_only] = useState(false);
   const [orders, set_orders] = useState<order[]>([]);
   const [schedule_lines, set_schedule_lines] = useState<schedule_line[]>([]);
   const [paying, set_paying] = useState<order | null>(null);
@@ -464,12 +466,16 @@ export default function SellerBoard() {
         if (stop || !body.access) return;
         const a = body.access;
         if (a.content && !a.work && !a.ready && !a.pos && !a.stock) {
+          set_creator_only(true);
           router.replace('/seller/content');
           return;
         }
         set_rights(a);
+        set_access_ready(true);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!stop) set_access_ready(true);
+      });
     return () => {
       stop = true;
     };
@@ -2158,6 +2164,10 @@ export default function SellerBoard() {
     set_barista_error('');
   }
 
+  if (!access_ready || creator_only) {
+    return <div className="min-h-[100dvh] bg-[#f0f1f4]" aria-busy="true" />;
+  }
+
   return (
     <div className="flex h-[calc(100dvh-var(--safe-top)-var(--safe-bottom))] min-h-0 flex-col bg-[#f0f1f4]">
       {(need_barista || switch_barista_open) &&
@@ -2291,7 +2301,6 @@ export default function SellerBoard() {
                   сменить
                 </button>
               ) : null}
-              <ClearCacheButton compact />
               <button
                 type="button"
                 onClick={async () => {

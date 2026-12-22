@@ -111,6 +111,7 @@ export default function AdminLoginPage() {
         name?: string | null;
         spot_ids?: string[];
         pos?: boolean;
+        home?: string;
         error?: string;
       };
 
@@ -143,7 +144,7 @@ export default function AdminLoginPage() {
           );
           sessionStorage.removeItem('yoboba_seller_shift');
         }
-        router.replace('/seller');
+        router.replace(data.home || '/seller');
         return;
       }
 

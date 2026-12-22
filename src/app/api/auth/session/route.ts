@@ -11,6 +11,7 @@ import {
 import { admin_account_actor, record_admin_login, verify_admin_login } from '@/lib/admin-account-server';
 import { verify_pos_login } from '@/lib/pos-account-server';
 import { find_seller_by_credentials } from '@/lib/sellers-server';
+import { staff_home_path } from '@/lib/staff-link-server';
 import { client_ip, note_staff_login_failure, staff_login_blocked } from '@/lib/login-rate-limit';
 import { apply_staff_cookies, base_cookie_options, clear_staff_cookies, staff_proof_cookie } from '@/lib/staff-session';
 
@@ -114,6 +115,7 @@ export async function POST(request: Request) {
         seller_id: seller.id,
         name: seller.name,
         spot_ids: seller.spot_ids ?? [],
+        home: staff_home_path(seller),
       });
       if (!(await apply_staff_cookies(res, { role: 'seller', seller_id: seller.id, name: seller.name }))) {
         return NextResponse.json({ error: 'вход временно недоступен' }, { status: 500 });

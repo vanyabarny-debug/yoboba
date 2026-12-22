@@ -17,6 +17,7 @@ export default function SellerContentPage() {
   const [name, set_name] = useState('');
   const [rights, set_rights] = useState<seller_access | null>(null);
   const [pane, set_pane] = useState<pane>('content');
+  const [settings_open, set_settings_open] = useState(false);
   const nudge = useIdeasNudge(pane === 'ideas');
 
   useEffect(() => {
@@ -72,7 +73,22 @@ export default function SellerContentPage() {
             <span className="truncate text-sm text-neutral-500">{name}</span>
           </div>
           <div className="flex items-center gap-3">
-            <ClearCacheButton compact />
+            <button
+              type="button"
+              aria-label="настройки"
+              title="настройки"
+              onClick={() => set_settings_open(true)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+                <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2" />
+                <path
+                  d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                />
+              </svg>
+            </button>
             <button type="button" onClick={() => void logout()} className="text-sm text-neutral-400 hover:text-neutral-800">
               выйти
             </button>
@@ -87,6 +103,27 @@ export default function SellerContentPage() {
           </nav>
         ) : null}
       </header>
+      {settings_open ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4" onClick={() => set_settings_open(false)}>
+          <div
+            role="dialog"
+            aria-label="настройки"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-neutral-900">настройки</h2>
+              <button type="button" onClick={() => set_settings_open(false)} className="text-sm text-neutral-400 hover:text-neutral-800">
+                закрыть
+              </button>
+            </div>
+            <p className="mt-3 text-xs text-neutral-500">если что-то залипло после обновления — очисти кеш приложения</p>
+            <div className="mt-4">
+              <ClearCacheButton />
+            </div>
+          </div>
+        </div>
+      ) : null}
       <main
         className={`min-h-0 flex-1 ${
           pane === 'ideas' ? 'flex flex-col px-3 pb-2 sm:px-4' : 'overflow-y-auto px-3 sm:px-4'

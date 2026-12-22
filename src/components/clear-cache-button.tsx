@@ -22,11 +22,14 @@ export async function clear_app_cache() {
   window.location.reload();
 }
 
+export const CLEAR_CACHE_CONFIRM = 'вы уверены? кеш приложения очистится и страница перезагрузится';
+
 export default function ClearCacheButton({ compact = false }: { compact?: boolean }) {
   const [busy, set_busy] = useState(false);
 
   async function run() {
     if (busy) return;
+    if (!window.confirm(CLEAR_CACHE_CONFIRM)) return;
     set_busy(true);
     await clear_app_cache();
   }
@@ -40,7 +43,7 @@ export default function ClearCacheButton({ compact = false }: { compact?: boolea
         className="text-sm text-neutral-400 hover:text-neutral-800 disabled:opacity-50"
         title="очистить кеш приложения и перезагрузить"
       >
-        {busy ? 'чищу…' : 'кеш'}
+        {busy ? 'очищаю…' : 'очистить кеш'}
       </button>
     );
   }
@@ -52,7 +55,7 @@ export default function ClearCacheButton({ compact = false }: { compact?: boolea
       onClick={() => void run()}
       className="rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-2 text-sm font-medium text-neutral-800 transition hover:bg-neutral-100 active:scale-[0.99] disabled:opacity-50"
     >
-      {busy ? 'очищаю кеш…' : 'очистить кеш и обновить'}
+      {busy ? 'очищаю…' : 'очистить кеш'}
     </button>
   );
 }
