@@ -63,6 +63,23 @@ export default function SellersManage({ bare = false, spot }: { bare?: boolean; 
   const [error, set_error] = useState('');
   const [saving, set_saving] = useState(false);
   const [loading, set_loading] = useState(true);
+  const [current_password, set_current_password] = useState<string | null>(null);
+
+  const reveal_id = editing?.created_at ? editing.id : null;
+  useEffect(() => {
+    if (!reveal_id) return;
+    let stop = false;
+    fetch(`/api/sellers?reveal=${encodeURIComponent(reveal_id)}`, { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { password?: string | null } | null) => {
+        if (!stop) set_current_password(data?.password ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      stop = true;
+      set_current_password(null);
+    };
+  }, [reveal_id]);
 
   async function reload() {
     set_loading(true);
@@ -368,13 +385,26 @@ export default function SellersManage({ bare = false, spot }: { bare?: boolean; 
             </label>
             <label className="block">
               <span className="text-sm text-neutral-600">пароль</span>
+              {editing.created_at && current_password ? (
+                <div className="mt-1 mb-2 flex items-center gap-2 rounded-xl bg-neutral-50 px-4 py-2.5">
+                  <span className="text-xs text-neutral-400">сейчас</span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-sm text-neutral-900">{current_password}</span>
+                  <button
+                    type="button"
+                    onClick={() => void navigator.clipboard?.writeText(`${form.login} / ${current_password}`)}
+                    className="text-xs text-neutral-500 hover:text-neutral-900"
+                  >
+                    скопировать
+                  </button>
+                </div>
+              ) : null}
               <input
-                type="password"
+                type="text"
                 value={form.password}
                 onChange={(e) => set_form({ ...form, password: e.target.value })}
-                autoComplete="new-password"
+                autoComplete="off"
                 placeholder={editing.created_at ? 'новый, от 8 символов — или пусто' : 'от 8 символов'}
-                className="mt-1 w-full rounded-xl border border-surface px-4 py-2.5 text-sm"
+                className="mt-1 w-full rounded-xl border border-surface px-4 py-2.5 font-mono text-sm"
                 required={!editing.created_at}
               />
             </label>
