@@ -18,6 +18,8 @@ import {
   MENU_PAD_R,
   MENU_PAD_T,
   MENU_PLATE_SQUARE,
+  MENU_ROW_GAP,
+  MENU_SQUARE,
   MENU_SITE,
   MENU_SUGAR,
   MENU_TEXT_DEFAULTS,
@@ -878,6 +880,19 @@ function Block({
       {block.kind === 'wifi' ? <WifiBlock texts={texts} on_text={on_text} /> : null}
       {block.kind === 'note' ? <NoteBlock qr={qr} prefix="note" qr_scale={scales.qr_scale} texts={texts} on_text={on_text} /> : null}
       {block.kind === 'qr2' ? <NoteBlock qr={qr2} prefix="qr2" qr_scale={scales.qr_scale} texts={texts} on_text={on_text} /> : null}
+      {block.kind === 'addons' ? (
+        <div className="flex flex-wrap" style={{ gap: sz(MENU_ROW_GAP) }}>
+          <ExtraBlock texts={texts} on_text={on_text} />
+          <CheeseBlock texts={texts} on_text={on_text} />
+          <WifiBlock texts={texts} on_text={on_text} />
+        </div>
+      ) : null}
+      {block.kind === 'qrs' ? (
+        <div className="flex flex-wrap items-start justify-around" style={{ gap: sz(MENU_ROW_GAP) }}>
+          <NoteBlock qr={qr} prefix="note" qr_scale={scales.qr_scale} texts={texts} on_text={on_text} />
+          <NoteBlock qr={qr2} prefix="qr2" qr_scale={scales.qr_scale} texts={texts} on_text={on_text} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1034,13 +1049,6 @@ function LogoBlock(props: text_props) {
   );
 }
 
-const plate_style = (h: number): React.CSSProperties => ({
-  height: sz(h),
-  padding: sz(MENU_CARD.pad),
-  borderRadius: sz(MENU_CARD.radius),
-  border: `${sz(MENU_CARD.border)} solid ${MENU_INK}`,
-});
-
 function SugarBlock(props: text_props) {
   const top = MENU_SUGAR.levels[MENU_SUGAR.levels.length - 1];
   return (
@@ -1096,93 +1104,72 @@ function SugarBlock(props: text_props) {
   );
 }
 
-const square_plate_style = () => ({
-  ...plate_style(MENU_PLATE_SQUARE),
+const square_plate_style = (): React.CSSProperties => ({
   width: sz(MENU_PLATE_SQUARE),
+  height: sz(MENU_PLATE_SQUARE),
+  padding: sz(MENU_SQUARE.pad),
+  borderRadius: sz(MENU_CARD.radius),
+  border: `${sz(MENU_CARD.border)} solid ${MENU_INK}`,
+  overflow: 'hidden',
 });
 
-function ExtraBlock(props: text_props) {
+function SquarePlate({
+  prefix,
+  icon,
+  ...props
+}: text_props & { prefix: 'extra' | 'cheese' | 'wifi'; icon?: boolean }) {
   return (
-    <div className="flex flex-col items-start justify-between" style={square_plate_style()}>
+    <div className="flex shrink-0 flex-col items-start justify-between" style={square_plate_style()}>
       <Editable
         {...props}
-        id="extra_title"
-        className="uppercase leading-tight"
-        style={{ fontSize: sz(MENU_CARD.title), fontWeight: 800 }}
+        id={`${prefix}_title` as menu_text_key}
+        className="uppercase leading-[1.05]"
+        style={{ fontSize: sz(MENU_SQUARE.title), fontWeight: 800 }}
       />
+      {icon ? (
+        <svg
+          viewBox="0 0 100 100"
+          fill="none"
+          stroke={MENU_INK}
+          strokeWidth="10"
+          strokeLinecap="round"
+          aria-hidden
+          className="shrink-0"
+          style={{ width: sz(MENU_SQUARE.icon), height: sz(MENU_SQUARE.icon) }}
+        >
+          {[28, 52, 76].map((r) => (
+            <path key={r} d={`M${50 - r * 0.7071} ${86 - r * 0.7071}A${r} ${r} 0 0 1 ${50 + r * 0.7071} ${86 - r * 0.7071}`} />
+          ))}
+          <circle cx="50" cy="86" r="8" fill={MENU_INK} stroke="none" />
+        </svg>
+      ) : (
+        <Editable
+          {...props}
+          id={`${prefix}_price` as menu_text_key}
+          className="leading-none"
+          style={{ fontSize: sz(MENU_SQUARE.price), fontWeight: 700 }}
+        />
+      )}
       <Editable
         {...props}
-        id="extra_price"
-        className="leading-none"
-        style={{ fontSize: sz(MENU_EXTRA.price_size), fontWeight: 700 }}
-      />
-      <Editable
-        {...props}
-        id="extra_note"
-        className="leading-tight"
-        style={{ fontSize: sz(MENU_EXTRA.note_size), color: MENU_MUTED }}
+        id={`${prefix}_note` as menu_text_key}
+        className="leading-[1.1]"
+        style={{ fontSize: sz(MENU_SQUARE.note), color: MENU_MUTED }}
       />
     </div>
   );
+}
+
+function ExtraBlock(props: text_props) {
+  return <SquarePlate {...props} prefix="extra" />;
 }
 
 function CheeseBlock(props: text_props) {
-  return (
-    <div className="flex flex-col items-start justify-between" style={square_plate_style()}>
-      <Editable
-        {...props}
-        id="cheese_title"
-        className="uppercase leading-tight"
-        style={{ fontSize: sz(MENU_CARD.title), fontWeight: 800 }}
-      />
-      <Editable
-        {...props}
-        id="cheese_price"
-        className="leading-none"
-        style={{ fontSize: sz(MENU_EXTRA.price_size), fontWeight: 700 }}
-      />
-      <Editable
-        {...props}
-        id="cheese_note"
-        className="leading-tight"
-        style={{ fontSize: sz(MENU_EXTRA.note_size), color: MENU_MUTED }}
-      />
-    </div>
-  );
+  return <SquarePlate {...props} prefix="cheese" />;
 }
 
 function WifiBlock(props: text_props) {
-  return (
-    <div className="flex flex-col items-start justify-between" style={square_plate_style()}>
-      <Editable
-        {...props}
-        id="wifi_title"
-        className="uppercase leading-tight"
-        style={{ fontSize: sz(MENU_CARD.title), fontWeight: 800 }}
-      />
-      <svg
-        viewBox="0 0 100 100"
-        fill="none"
-        stroke={MENU_INK}
-        strokeWidth="10"
-        strokeLinecap="round"
-        aria-hidden
-        className="shrink-0"
-        style={{ width: sz(MENU_WIFI.icon), height: sz(MENU_WIFI.icon) }}
-      >
-        {[28, 52, 76].map((r) => (
-          <path key={r} d={`M${50 - r * 0.7071} ${86 - r * 0.7071}A${r} ${r} 0 0 1 ${50 + r * 0.7071} ${86 - r * 0.7071}`} />
-        ))}
-        <circle cx="50" cy="86" r="8" fill={MENU_INK} stroke="none" />
-      </svg>
-      <Editable
-        {...props}
-        id="wifi_note"
-        className="leading-tight"
-        style={{ fontSize: sz(MENU_WIFI.note_size), color: MENU_MUTED }}
-      />
-    </div>
-  );
+  return <SquarePlate {...props} prefix="wifi" icon />;
 }
 
 function NoteBlock({

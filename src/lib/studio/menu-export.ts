@@ -2,7 +2,6 @@ import {
   MENU_ACCENT,
   MENU_CARD,
   MENU_COL_GAP,
-  MENU_EXTRA,
   MENU_INK,
   MENU_LOGO,
   MENU_MUTED,
@@ -11,9 +10,10 @@ import {
   MENU_PAD_R,
   MENU_PAD_T,
   MENU_PLATE_SQUARE,
+  MENU_ROW_GAP,
+  MENU_SQUARE,
   MENU_SUGAR,
   MENU_TITLE_SIZE,
-  MENU_WIFI,
   menu_big,
   sugar_key,
   type menu_block,
@@ -93,6 +93,8 @@ function draw_column(ctx: CanvasRenderingContext2D, blocks: menu_block[], x: num
     else if (block.kind === 'extra') y = draw_extra(ctx, x, y, plate_k, texts.extra_title, texts.extra_price, texts.extra_note);
     else if (block.kind === 'cheese') y = draw_extra(ctx, x, y, plate_k, texts.cheese_title, texts.cheese_price, texts.cheese_note);
     else if (block.kind === 'wifi') y = draw_wifi(ctx, x, y, plate_k, texts);
+    else if (block.kind === 'addons') y = draw_addons(ctx, x, y, width, plate_k, texts);
+    else if (block.kind === 'qrs') y = draw_qrs(ctx, x, y, width, k, scales.qr_scale, qr, p.qr2, texts);
     else if (block.kind === 'qr2')
       y = draw_note(ctx, x, y, width, k, scales.qr_scale, p.qr2, {
         ...texts,
@@ -191,32 +193,31 @@ function draw_extra(
   note_text: string,
 ) {
   const side = MENU_PLATE_SQUARE * k;
-  const pad = (MENU_CARD.pad + MENU_CARD.border) * k;
-  const note = MENU_EXTRA.note_size * k;
+  const pad = (MENU_SQUARE.pad + MENU_CARD.border) * k;
+  const inner = side - pad * 2;
   plate(ctx, x, y, side, side, k);
   ctx.fillStyle = MENU_INK;
-  ctx.font = `800 ${MENU_CARD.title * k}px Nunito, sans-serif`;
-  ctx.fillText(title.toUpperCase(), x + pad, y + pad, side - pad * 2);
-  ctx.fillStyle = MENU_INK;
-  ctx.font = `700 ${MENU_EXTRA.price_size * k}px Nunito, sans-serif`;
+  ctx.font = `800 ${MENU_SQUARE.title * k}px Nunito, sans-serif`;
+  wrap_text(ctx, title.toUpperCase(), x + pad, y + pad, inner, MENU_SQUARE.title * k * 1.05);
+  ctx.font = `700 ${MENU_SQUARE.price * k}px Nunito, sans-serif`;
   ctx.textBaseline = 'middle';
-  ctx.fillText(price, x + pad, y + side / 2, side - pad * 2);
+  ctx.fillText(price, x + pad, y + side / 2, inner);
   ctx.textBaseline = 'top';
   ctx.fillStyle = MENU_MUTED;
-  ctx.font = `400 ${note}px Nunito, sans-serif`;
-  ctx.fillText(note_text, x + pad, y + side - pad - note, side - pad * 2);
+  ctx.font = `400 ${MENU_SQUARE.note * k}px Nunito, sans-serif`;
+  wrap_text_bottom(ctx, note_text, x + pad, y + side - pad, inner, MENU_SQUARE.note * k * 1.1);
   return y + side;
 }
 
 function draw_wifi(ctx: CanvasRenderingContext2D, x: number, y: number, k: number, texts: menu_texts) {
   const side = MENU_PLATE_SQUARE * k;
-  const pad = (MENU_CARD.pad + MENU_CARD.border) * k;
-  const note = MENU_WIFI.note_size * k;
+  const pad = (MENU_SQUARE.pad + MENU_CARD.border) * k;
+  const inner = side - pad * 2;
   plate(ctx, x, y, side, side, k);
   ctx.fillStyle = MENU_INK;
-  ctx.font = `800 ${MENU_CARD.title * k}px Nunito, sans-serif`;
-  ctx.fillText(texts.wifi_title.toUpperCase(), x + pad, y + pad, side - pad * 2);
-  const size = MENU_WIFI.icon * k;
+  ctx.font = `800 ${MENU_SQUARE.title * k}px Nunito, sans-serif`;
+  wrap_text(ctx, texts.wifi_title.toUpperCase(), x + pad, y + pad, inner, MENU_SQUARE.title * k * 1.05);
+  const size = MENU_SQUARE.icon * k;
   const cx = x + pad + size / 2;
   const base = y + side / 2 + size * 0.36;
   ctx.strokeStyle = MENU_INK;
@@ -233,9 +234,81 @@ function draw_wifi(ctx: CanvasRenderingContext2D, x: number, y: number, k: numbe
   ctx.fill();
   ctx.lineCap = 'butt';
   ctx.fillStyle = MENU_MUTED;
-  ctx.font = `400 ${note}px Nunito, sans-serif`;
-  ctx.fillText(texts.wifi_note, x + pad, y + side - pad - note, side - pad * 2);
+  ctx.font = `400 ${MENU_SQUARE.note * k}px Nunito, sans-serif`;
+  wrap_text_bottom(ctx, texts.wifi_note, x + pad, y + side - pad, inner, MENU_SQUARE.note * k * 1.1);
   return y + side;
+}
+
+/** квадраты в ряд с переносом, как flex-wrap на листе */
+function draw_addons(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, k: number, texts: menu_texts) {
+  const side = MENU_PLATE_SQUARE * k;
+  const gap = MENU_ROW_GAP * k;
+  const draws: ((cx: number, cy: number) => void)[] = [
+    (cx, cy) => draw_extra(ctx, cx, cy, k, texts.extra_title, texts.extra_price, texts.extra_note),
+    (cx, cy) => draw_extra(ctx, cx, cy, k, texts.cheese_title, texts.cheese_price, texts.cheese_note),
+    (cx, cy) => draw_wifi(ctx, cx, cy, k, texts),
+  ];
+  let cx = x;
+  let cy = y;
+  draws.forEach((draw, index) => {
+    if (index && cx + side > x + width + 0.5) {
+      cx = x;
+      cy += side + gap;
+    }
+    draw(cx, cy);
+    cx += side + gap;
+  });
+  return cy + side;
+}
+
+function draw_qrs(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  k: number,
+  qr_scale: number,
+  qr: HTMLImageElement | null,
+  qr2: HTMLImageElement | null,
+  texts: menu_texts,
+) {
+  const size = ((MENU_NOTE.qr * qr_scale) / 100) * k;
+  const gap = MENU_ROW_GAP * k;
+  const second = { ...texts, note_title: texts.qr2_title, note_body: texts.qr2_body, note_site: texts.qr2_site };
+  if (size * 2 + gap <= width) {
+    const cell = width / 2;
+    const a = draw_note(ctx, x, y, cell, k, qr_scale, qr, texts);
+    const b = draw_note(ctx, x + cell, y, cell, k, qr_scale, qr2, second);
+    return Math.max(a, b);
+  }
+  const a = draw_note(ctx, x, y, width, k, qr_scale, qr, texts);
+  return draw_note(ctx, x, a + gap, width, k, qr_scale, qr2, second);
+}
+
+function wrap_lines(ctx: CanvasRenderingContext2D, text: string, max: number) {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let line = '';
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && ctx.measureText(next).width > max) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function wrap_text(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, max: number, lh: number) {
+  wrap_lines(ctx, text, max).forEach((line, i) => ctx.fillText(line, x, y + i * lh, max));
+}
+
+function wrap_text_bottom(ctx: CanvasRenderingContext2D, text: string, x: number, bottom: number, max: number, lh: number) {
+  const lines = wrap_lines(ctx, text, max);
+  lines.forEach((line, i) => ctx.fillText(line, x, bottom - (lines.length - i) * lh, max));
 }
 
 function draw_note(

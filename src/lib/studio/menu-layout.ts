@@ -23,9 +23,11 @@ export const MENU_TITLE_SIZE = Math.round(36 * 1.4);
 export const MENU_LOGO = { h: 120, size: 104 };
 export const MENU_CARD = { pad: 28, radius: 28, title: 30, border: 3 };
 export const MENU_PLATE_SQUARE = 240;
+export const MENU_SQUARE = { pad: 22, title: 24, price: 50, note: 17, icon: 64 };
+export const MENU_ROW_GAP = 20;
 export const MENU_SUGAR = { levels: [0, 50, 100, 150], h: 220, dot: 60, label: 22, extra: 20 };
 export const MENU_EXTRA = { h: 240, price_size: 56, note_size: 20 };
-export const MENU_NOTE = { h: 210, qr: 220, title_size: 32, body_size: 22, site_size: 20 };
+export const MENU_NOTE = { h: 210, qr: 330, title_size: 30, body_size: 20, site_size: 18 };
 export const MENU_WIFI = { h: 240, icon: 80, note_size: 20 };
 
 export const MENU_INK = '#20181B';
@@ -70,12 +72,12 @@ export function sugar_key(level: number) {
   return `sugar_${level}` as menu_text_key;
 }
 
-export type extra_kind = 'logo' | 'options' | 'sugar' | 'extra' | 'cheese' | 'wifi' | 'note' | 'qr2';
-const extra_kinds: extra_kind[] = ['logo', 'options', 'sugar', 'extra', 'cheese', 'wifi', 'note', 'qr2'];
+export type extra_kind = 'logo' | 'options' | 'sugar' | 'extra' | 'cheese' | 'wifi' | 'note' | 'qr2' | 'qrs' | 'addons';
+const extra_kinds: extra_kind[] = ['logo', 'options', 'sugar', 'extra', 'cheese', 'wifi', 'note', 'qr2', 'qrs', 'addons'];
 
 /** плашки, которые растут вместе с «масштабом плашек» */
 export function is_plate(kind: menu_block['kind']) {
-  return kind === 'sugar' || kind === 'extra' || kind === 'cheese' || kind === 'wifi';
+  return kind === 'sugar' || kind === 'extra' || kind === 'cheese' || kind === 'wifi' || kind === 'addons';
 }
 
 export type menu_block =
@@ -196,47 +198,63 @@ export function block_label(block: menu_block, texts: menu_texts) {
   if (block.kind === 'cheese') return texts.cheese_title;
   if (block.kind === 'wifi') return texts.wifi_title;
   if (block.kind === 'qr2') return texts.qr2_title;
+  if (block.kind === 'qrs') return 'два QR';
+  if (block.kind === 'addons') return 'плашки: топпинг, шапка, wi-fi';
   return texts.note_title;
 }
 
-const BASIC_DRINK_MATCHERS = [
-  /ч[её]рн\S*\s+сахар/i,
-  /зел[её]н\S*\s+жасмин/i,
-  /кофе[\s-]+чай/i,
-  /ванильн\S*\s+милкти/i,
-  /матча\s+латте/i,
+/** базовое меню: по одной позиции на напиток, в порядке листа; категория — где искать в первую очередь */
+const BASIC_DRINKS: { match: RegExp; prefer: string }[] = [
+  { match: /^ч[её]рный сахар$/i, prefer: 'классика' },
+  { match: /^зел[её]ный жасмин$/i, prefer: 'классика' },
+  { match: /^матча латте(?! со льдом)/i, prefer: 'классика' },
+  { match: /^ванильный милкти$/i, prefer: 'молочные' },
+  { match: /^американо$/i, prefer: 'кофе и не бабл-ти' },
+  { match: /^капучино$/i, prefer: 'кофе и не бабл-ти' },
+  { match: /^латте$/i, prefer: 'кофе и не бабл-ти' },
 ];
 
-/** шаблон: только 5 базовых напитков + комбо слева, крупный QR на сайт и второй QR + опции справа */
+export function hidden_item_key(group_id: string, item_id: string) {
+  return `${group_id}::${item_id}`;
+}
+
+/** шаблон: базовые напитки + комбо слева, справа два крупных QR, опции, сладость и квадратные плашки в ряд */
 export function build_basic_qr_preset(groups: menu_group[], current: board_layout): board_layout {
-  const left: string[] = ['extra:logo'];
+  const combo = groups.find((g) => /комбо/i.test(g.title));
+  const picked = new Map<string, string[]>();
+  for (const drink of BASIC_DRINKS) {
+    const holders = groups.filter((g) => g !== combo && g.items.some((it) => drink.match.test(it.name.trim())));
+    const group = holders.find((g) => g.title === drink.prefer) ?? holders[0];
+    const item = group?.items.find((it) => drink.match.test(it.name.trim()));
+    if (!group || !item) continue;
+    const ids = picked.get(group.id) ?? [];
+    if (!ids.includes(item.id)) ids.push(item.id);
+    picked.set(group.id, ids);
+  }
+
+  const left: string[] = [extra_key('logo')];
   const hidden: string[] = [];
   const hidden_items: string[] = [];
-  const items: Record<string, string[]> = {};
-  const combo_group = groups.find((g) => /комбо/i.test(g.title));
-
+  const items: Record<string, string[]> = { ...current.items };
   for (const g of groups) {
-    if (combo_group && g.id === combo_group.id) continue;
-    const matched = g.items.filter((it) => BASIC_DRINK_MATCHERS.some((re) => re.test(it.name)));
-    if (matched.length > 0) {
-      left.push(`group:${g.id}`);
-      items[g.id] = matched.map((it) => it.id);
-      for (const it of g.items) {
-        if (!matched.some((m) => m.id === it.id)) hidden_items.push(it.id);
-      }
-    } else {
-      hidden.push(`group:${g.id}`);
+    if (g === combo) continue;
+    const ids = picked.get(g.id);
+    if (!ids) {
+      hidden.push(group_key(g.id));
+      continue;
     }
+    items[g.id] = ids;
+    for (const it of g.items) if (!ids.includes(it.id)) hidden_items.push(hidden_item_key(g.id, it.id));
   }
-  if (combo_group) {
-    left.push(`group:${combo_group.id}`);
-    items[combo_group.id] = combo_group.items.map((it) => it.id);
-  }
+  for (const id of picked.keys()) left.push(group_key(id));
+  if (combo) left.push(group_key(combo.id));
+
+  for (const kind of ['note', 'qr2', 'extra', 'cheese', 'wifi'] as const) hidden.push(extra_key(kind));
 
   return {
     ...current,
     left,
-    right: ['extra:note', 'extra:qr2', 'extra:options', 'extra:sugar', 'extra:extra', 'extra:cheese', 'extra:wifi'],
+    right: [extra_key('qrs'), extra_key('options'), extra_key('sugar'), extra_key('addons')],
     items,
     hidden,
     hidden_items,
@@ -289,7 +307,7 @@ export function arrange(source: menu_group[], layout: board_layout | null) {
   for (const group of groups) {
     const key = group_key(group.id);
     const filtered = hidden_items.size
-      ? { ...group, items: group.items.filter((it) => !hidden_items.has(it.id)) }
+      ? { ...group, items: group.items.filter((it) => !hidden_items.has(hidden_item_key(group.id, it.id))) }
       : group;
     if (!filtered.items.length) continue;
     by_key.set(key, { key, kind: 'group', group: with_price2(ordered(filtered, layout?.items[group.id]), mode) });
@@ -318,8 +336,8 @@ export function arrange(source: menu_group[], layout: board_layout | null) {
     (group.column === 'right' ? right : left).push(by_key.get(key)!);
   }
   // новые блоки встают перед соседом, если раскладка уже сохранена без них
-  const before: Partial<Record<extra_kind, extra_kind>> = { options: 'sugar', cheese: 'wifi', wifi: 'note' };
-  for (const kind of ['options', 'sugar', 'extra', 'cheese', 'wifi', 'note', 'qr2'] as const) {
+  const before: Partial<Record<extra_kind, extra_kind>> = { options: 'sugar', wifi: 'note' };
+  for (const kind of ['options', 'sugar', 'extra', 'wifi', 'note'] as const) {
     const key = extra_key(kind);
     if (used.has(key)) continue;
     const block = by_key.get(key)!;
