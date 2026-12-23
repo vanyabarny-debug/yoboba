@@ -113,36 +113,164 @@ export function fit_text(layer: design_layer): Pick<design_layer, 'w' | 'h'> {
   };
 }
 
-export function draw_text(ctx: CanvasRenderingContext2D, layer: design_layer) {
-  const box = layout_text(layer, ctx);
-  ctx.fillStyle = layer.color;
-  ctx.textBaseline = 'alphabetic';
-  ctx.textAlign = 'left';
+function make_fill_style(
+  ctx: CanvasRenderingContext2D,
+  layer: design_layer,
+  w: number,
+  h: number,
+  pattern_img: CanvasImageSource | null,
+): string | CanvasGradient | CanvasPattern | null {
+  const fill_kind = layer.shape_fill ?? 'solid';
+  if (fill_kind === 'none') return null;
+  if (fill_kind === 'solid') return layer.color || '#20181B';
+  if (fill_kind === 'linear') {
+    const a = ((layer.shape_fill_angle ?? 180) * Math.PI) / 180;
+    const dx = Math.sin(a);
+    const dy = -Math.cos(a);
+    const half = (Math.abs(w * dx) + Math.abs(h * dy)) / 2;
+    const g = ctx.createLinearGradient(w / 2 - dx * half, h / 2 - dy * half, w / 2 + dx * half, h / 2 + dy * half);
+    g.addColorStop(0, layer.color || '#FF6B6B');
+    g.addColorStop(1, layer.shape_fill_b || '#F04E45');
+    return g;
+  }
+  if (fill_kind === 'radial') {
+    const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w / 2, h / 2));
+    g.addColorStop(0, layer.color || '#FF6B6B');
+    g.addColorStop(1, layer.shape_fill_b || '#F04E45');
+    return g;
+  }
+  if (pattern_img) {
+    const pat = ctx.createPattern(pattern_img, 'repeat');
+    if (pat) {
+      const s = Math.max(0.05, layer.shape_pattern_scale ?? 1);
+      if (typeof pat.setTransform === 'function') pat.setTransform(new DOMMatrix().scale(s, s));
+      return pat;
+    }
+  }
+  return layer.color || '#20181B';
+}
+
+function each_text_run(
+  ctx: CanvasRenderingContext2D,
+  layer: design_layer,
+  box: text_layout,
+  draw: (text: string, x: number, y: number) => void,
+) {
   box.lines.forEach((line, index) => {
     const lw = box.widths[index];
     const x = layer.align === 'center' ? (layer.w - lw) / 2 : layer.align === 'right' ? layer.w - lw : 0;
     const y = index * box.line_h + (box.line_h - (box.ascent + box.descent)) / 2 + box.ascent;
-    const bold_comic = layer.font === 'Comic CAT';
-    if (bold_comic) {
-      ctx.strokeStyle = layer.color;
-      ctx.lineWidth = Math.max(1, layer.size * 0.035);
-      ctx.lineJoin = 'round';
-    }
     if (!box.tracking_px) {
-      if (bold_comic) ctx.strokeText(line, x, y);
-      ctx.fillText(line, x, y);
+      draw(line, x, y);
       return;
     }
     let prefix = '';
     let n = 0;
     for (const ch of line) {
       const cx = x + ctx.measureText(prefix).width + n * box.tracking_px;
-      if (bold_comic) ctx.strokeText(ch, cx, y);
-      ctx.fillText(ch, cx, y);
+      draw(ch, cx, y);
       prefix += ch;
       n += 1;
     }
   });
+}
+
+export function draw_text(
+  ctx: CanvasRenderingContext2D,
+  layer: design_layer,
+  pattern_img: CanvasImageSource | null = null,
+) {
+  const box = layout_text(layer, ctx);
+  const w = Math.max(1, layer.w);
+  const h = Math.max(1, layer.h);
+  const fill_style = make_fill_style(ctx, layer, w, h, pattern_img);
+  const stroke_w = Math.max(0, layer.shape_stroke_width ?? 0);
+  const bold_comic = layer.font === 'Comic CAT';
+
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+
+  // 1. заливка (+ внешняя тень, если есть заливка)
+  if (fill_style) {
+    ctx.save();
+    if (layer.shape_shadow_on) {
+      ctx.shadowColor = rgba(layer.shape_shadow_color || '#000000', layer.shape_shadow_opacity ?? 0.35);
+      ctx.shadowBlur = layer.shape_shadow_blur ?? 24;
+      ctx.shadowOffsetX = layer.shape_shadow_x ?? 0;
+      ctx.shadowOffsetY = layer.shape_shadow_y ?? 12;
+    }
+    ctx.fillStyle = fill_style;
+    if (bold_comic) {
+      ctx.strokeStyle = fill_style;
+      ctx.lineWidth = Math.max(1, layer.size * 0.035);
+      ctx.lineJoin = 'round';
+    }
+    each_text_run(ctx, layer, box, (text, x, y) => {
+      if (bold_comic) ctx.strokeText(text, x, y);
+      ctx.fillText(text, x, y);
+    });
+    ctx.restore();
+  }
+
+  // 2. внутренняя тень (через offscreen-маску текста)
+  if (layer.shape_inner_shadow_on) {
+    const blur = layer.shape_inner_shadow_blur ?? 24;
+    const ox = layer.shape_inner_shadow_x ?? 0;
+    const oy = layer.shape_inner_shadow_y ?? 10;
+    const pad = Math.ceil(blur * 2 + Math.max(Math.abs(ox), Math.abs(oy)) + 16);
+    const iw = Math.max(1, Math.ceil(w + pad * 2));
+    const ih = Math.max(1, Math.ceil(h + pad * 2));
+    const inv = document.createElement('canvas');
+    inv.width = iw;
+    inv.height = ih;
+    const ictx = inv.getContext('2d');
+    const res = document.createElement('canvas');
+    res.width = Math.max(1, Math.ceil(w));
+    res.height = Math.max(1, Math.ceil(h));
+    const rctx = res.getContext('2d');
+    if (ictx && rctx) {
+      ictx.fillStyle = '#000000';
+      ictx.fillRect(0, 0, iw, ih);
+      ictx.globalCompositeOperation = 'destination-out';
+      ictx.font = font_css(layer);
+      ictx.textBaseline = 'alphabetic';
+      ictx.textAlign = 'left';
+      ictx.translate(pad, pad);
+      each_text_run(ictx, layer, box, (text, x, y) => ictx.fillText(text, x, y));
+
+      rctx.font = font_css(layer);
+      rctx.textBaseline = 'alphabetic';
+      rctx.textAlign = 'left';
+      rctx.fillStyle = '#000000';
+      each_text_run(rctx, layer, box, (text, x, y) => rctx.fillText(text, x, y));
+      rctx.globalCompositeOperation = 'source-in';
+      rctx.shadowColor = rgba(layer.shape_inner_shadow_color || '#000000', layer.shape_inner_shadow_opacity ?? 0.35);
+      rctx.shadowBlur = blur;
+      rctx.shadowOffsetX = ox;
+      rctx.shadowOffsetY = oy;
+      rctx.drawImage(inv, -pad, -pad);
+
+      ctx.save();
+      ctx.drawImage(res, 0, 0, res.width, res.height);
+      ctx.restore();
+    }
+  }
+
+  // 3. обводка (+ внешняя тень, если заливки нет)
+  if (stroke_w > 0) {
+    ctx.save();
+    if (!fill_style && layer.shape_shadow_on) {
+      ctx.shadowColor = rgba(layer.shape_shadow_color || '#000000', layer.shape_shadow_opacity ?? 0.35);
+      ctx.shadowBlur = layer.shape_shadow_blur ?? 24;
+      ctx.shadowOffsetX = layer.shape_shadow_x ?? 0;
+      ctx.shadowOffsetY = layer.shape_shadow_y ?? 12;
+    }
+    ctx.strokeStyle = layer.shape_stroke_color || '#20181B';
+    ctx.lineWidth = stroke_w;
+    ctx.lineJoin = 'round';
+    each_text_run(ctx, layer, box, (text, x, y) => ctx.strokeText(text, x, y));
+    ctx.restore();
+  }
 }
 
 export function shape_pad(layer: design_layer) {
@@ -405,7 +533,9 @@ export async function render_doc(
         bmp.close();
       }
     } else {
-      draw_text(ctx, layer);
+      const bmp = layer.shape_fill === 'pattern' && layer.blob ? await load_bitmap(layer.blob) : null;
+      draw_text(ctx, layer, bmp);
+      bmp?.close();
     }
     ctx.restore();
   }

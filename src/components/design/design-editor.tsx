@@ -1114,7 +1114,28 @@ function QrImage({ text, color, bg }: { text: string; color: string; bg: string 
 
 function TextCanvas({ layer, zoom, font_tick }: { layer: design_layer; zoom: number; font_tick: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const pad = Math.ceil(layer.size * 0.6);
+  const [pattern_img, set_pattern_img] = useState<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    if (layer.shape_fill !== 'pattern' || !layer.blob) {
+      set_pattern_img(null);
+      return;
+    }
+    let live = true;
+    void blob_url(layer.blob).then((url) => {
+      if (!live || !url) return;
+      const img = new Image();
+      img.onload = () => {
+        if (live) set_pattern_img(img);
+      };
+      img.src = url;
+    });
+    return () => {
+      live = false;
+    };
+  }, [layer.shape_fill, layer.blob]);
+
+  const pad = Math.max(Math.ceil(layer.size * 0.6), shape_pad(layer));
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
@@ -1125,8 +1146,8 @@ function TextCanvas({ layer, zoom, font_tick }: { layer: design_layer; zoom: num
     if (!ctx) return;
     ctx.setTransform(k, 0, 0, k, pad * k, pad * k);
     ctx.clearRect(-pad, -pad, layer.w + pad * 2, layer.h + pad * 2);
-    draw_text(ctx, layer);
-  }, [layer, zoom, font_tick, pad]);
+    draw_text(ctx, layer, pattern_img);
+  }, [layer, zoom, font_tick, pad, pattern_img]);
   return (
     <canvas
       ref={ref}
@@ -1627,38 +1648,40 @@ function ContextMenu({
         ) : null}
 
         {layer?.kind === 'shape' ? (
-          <>
-            <Section title="фигура">
-              <div className="grid grid-cols-3 gap-1">
-                {SHAPES.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => edit({ shape: s.id })}
-                    title={s.label}
-                    className={`flex items-center justify-center gap-1 px-1.5 py-1 text-[11px] ${
-                      (layer.shape ?? 'circle') === s.id
-                        ? 'bg-[#20181b] text-white'
-                        : 'bg-neutral-100 text-[#20181b] hover:bg-neutral-200'
-                    }`}
-                  >
-                    <span>{s.icon}</span>
-                    <span className="truncate">{s.label}</span>
-                  </button>
-                ))}
-              </div>
-              {(layer.shape ?? 'circle') === 'rect' ? (
-                <Slider
-                  label="скругление"
-                  value={Math.round(layer.shape_radius ?? 0)}
-                  min={0}
-                  max={Math.round(Math.min(layer.w, layer.h) / 2)}
-                  suffix="px"
-                  onChange={(shape_radius) => edit({ shape_radius })}
-                />
-              ) : null}
-            </Section>
+          <Section title="фигура">
+            <div className="grid grid-cols-3 gap-1">
+              {SHAPES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => edit({ shape: s.id })}
+                  title={s.label}
+                  className={`flex items-center justify-center gap-1 px-1.5 py-1 text-[11px] ${
+                    (layer.shape ?? 'circle') === s.id
+                      ? 'bg-[#20181b] text-white'
+                      : 'bg-neutral-100 text-[#20181b] hover:bg-neutral-200'
+                  }`}
+                >
+                  <span>{s.icon}</span>
+                  <span className="truncate">{s.label}</span>
+                </button>
+              ))}
+            </div>
+            {(layer.shape ?? 'circle') === 'rect' ? (
+              <Slider
+                label="скругление"
+                value={Math.round(layer.shape_radius ?? 0)}
+                min={0}
+                max={Math.round(Math.min(layer.w, layer.h) / 2)}
+                suffix="px"
+                onChange={(shape_radius) => edit({ shape_radius })}
+              />
+            ) : null}
+          </Section>
+        ) : null}
 
+        {layer && (layer.kind === 'shape' || layer.kind === 'text' || (layer.kind === 'logo' && !is_holiday_logo(layer))) ? (
+          <>
             <Section title="заливка">
               <Segmented<shape_fill_kind>
                 value={layer.shape_fill ?? 'solid'}

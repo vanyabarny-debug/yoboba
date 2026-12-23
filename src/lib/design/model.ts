@@ -283,9 +283,7 @@ export function size_label(doc: Pick<design_doc, 'w' | 'h' | 'print'>) {
 }
 
 export function blob_ids(doc: design_doc) {
-  return doc.layers
-    .filter((layer) => (layer.kind === 'image' || layer.kind === 'shape') && layer.blob)
-    .map((layer) => layer.blob);
+  return doc.layers.filter((layer) => Boolean(layer.blob)).map((layer) => layer.blob);
 }
 
 export function css_background(bg: design_bg) {
