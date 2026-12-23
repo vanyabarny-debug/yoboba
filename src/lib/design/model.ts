@@ -126,6 +126,8 @@ export const PRESET_GROUPS: { id: string; label: string; items: design_preset[] 
       { id: 'a5', label: 'A5', note: '148 × 210 мм', w: 0, h: 0, print: { w_mm: 148, h_mm: 210 } },
       { id: 'a4', label: 'A4', note: '210 × 297 мм', w: 0, h: 0, print: { w_mm: 210, h_mm: 297 } },
       { id: 'a3', label: 'A3', note: '297 × 420 мм', w: 0, h: 0, print: { w_mm: 297, h_mm: 420 } },
+      { id: 'a2', label: 'A2', note: '420 × 594 мм', w: 0, h: 0, print: { w_mm: 420, h_mm: 594 } },
+      { id: 'a1', label: 'A1', note: '594 × 841 мм', w: 0, h: 0, print: { w_mm: 594, h_mm: 841 } },
     ],
   },
 ];
