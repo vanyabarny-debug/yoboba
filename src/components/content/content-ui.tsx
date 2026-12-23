@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { media_url, type content_item, type content_platform } from '@/lib/content-plan';
+import { inspo_image, media_url, type content_item, type content_platform } from '@/lib/content-plan';
 
 export const weekday_fmt = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', timeZone: 'UTC' });
 export const month_fmt = new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: 'UTC' });
@@ -96,7 +96,7 @@ export function PlatformGlyph({ platform, size = 16 }: { platform: content_platf
 
 export function Thumb({ item, className = '' }: { item: content_item; className?: string }) {
   const [broken, set_broken] = useState(false);
-  const image = item.media?.type.startsWith('image/') ? media_url(item.media) : item.thumb;
+  const image = item.media?.type.startsWith('image/') ? media_url(item.media) : item.thumb ? inspo_image(item.thumb) : '';
   if (image && !broken) {
     return (
       // eslint-disable-next-line @next/next/no-img-element

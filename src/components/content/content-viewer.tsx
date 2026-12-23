@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   content_embed,
+  inspo_image,
   is_published,
   is_video_file,
   link_label,
@@ -46,6 +47,14 @@ function Stage({ item, view }: { item: content_item; view: view }) {
   }
   const embed = content_embed(url);
   if (!embed) {
+    if (view === 'ref' && item.thumb) {
+      return (
+        <a href={url} target="_blank" rel="noreferrer" className="flex h-full items-center justify-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={inspo_image(item.thumb)} alt="" referrerPolicy="no-referrer" className="h-full w-full object-contain" />
+        </a>
+      );
+    }
     return (
       <a
         href={url}
@@ -81,14 +90,22 @@ type props = {
   on_next: () => void;
   on_close: () => void;
   on_act: (body: Record<string, unknown>) => Promise<void>;
+  on_delete?: () => void;
 };
 
-export default function ContentViewer({ item, me, outlets, has_prev, has_next, on_prev, on_next, on_close, on_act }: props) {
+export default function ContentViewer({ item, me, outlets, has_prev, has_next, on_prev, on_next, on_close, on_act, on_delete }: props) {
   const [view, set_view] = useState<view>(is_published(item) ? 'post' : item.edited ? 'edit' : 'ref');
   const [comments_open, set_comments_open] = useState(false);
   const [draft, set_draft] = useState('');
   const [sending, set_sending] = useState(false);
   const notes_end = useRef<HTMLDivElement>(null);
+  const refreshed = useRef(false);
+
+  useEffect(() => {
+    if (refreshed.current || item.thumb || item.media || !item.url || content_embed(item.url)) return;
+    refreshed.current = true;
+    void on_act({ action: 'refresh_thumb', id: item.id });
+  }, [item.id, item.thumb, item.media, item.url, on_act]);
 
   useEffect(() => {
     function on_key(e: KeyboardEvent) {
@@ -192,6 +209,20 @@ export default function ContentViewer({ item, me, outlets, has_prev, has_next, o
                   <path d="M14 5h5v5M19 5l-8 8M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </a>
+            ) : null}
+            {on_delete ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm('удалить карточку из плана?')) on_delete();
+                }}
+                aria-label="удалить"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-sm hover:bg-red-500/80"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
+                  <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
             ) : null}
             <button
               type="button"

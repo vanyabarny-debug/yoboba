@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { inspo_image, type content_item, type inspo_item } from '@/lib/content-plan';
 import { PlatformGlyph, call } from '@/components/content/content-ui';
 
@@ -33,13 +33,35 @@ export function PoolGrid({
   pool,
   on_use,
   on_delete,
+  on_pool,
   empty = 'пока пусто — сохраняй из идей',
 }: {
   pool: inspo_item[];
   on_use: (item: inspo_item) => void;
   on_delete?: (item: inspo_item) => void;
+  /** подтянуть превью ссылкам, у которых их ещё нет */
+  on_pool?: (pool: inspo_item[]) => void;
   empty?: string;
 }) {
+  const tried = useRef(new Set<string>());
+  useEffect(() => {
+    if (!on_pool) return;
+    const missing = pool.filter((p) => !p.image && p.url && !tried.current.has(p.id)).slice(0, 6);
+    if (!missing.length) return;
+    missing.forEach((p) => tried.current.add(p.id));
+    let cancelled = false;
+    void (async () => {
+      for (const p of missing) {
+        const body = await call<{ pool: inspo_item[] }>({ action: 'pool_refresh', id: p.id }).catch(() => null);
+        if (cancelled) return;
+        if (body?.pool) on_pool(body.pool);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pool, on_pool]);
+
   if (!pool.length) return <p className="py-16 text-center text-sm text-neutral-400">{empty}</p>;
   return (
     <div className="columns-2 gap-2 sm:columns-4 lg:columns-5">
@@ -61,9 +83,12 @@ export function PoolGrid({
           {on_delete ? (
             <button
               type="button"
-              onClick={() => on_delete(item)}
-              aria-label="убрать"
-              className="absolute top-1.5 right-1.5 grid h-6 w-6 place-items-center rounded-full bg-black/40 text-white sm:opacity-0 sm:group-hover:opacity-100"
+              onClick={() => {
+                if (window.confirm('удалить из горы?')) on_delete(item);
+              }}
+              aria-label="удалить"
+              title="удалить"
+              className="absolute top-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-full bg-black/55 text-white hover:bg-red-500"
             >
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
                 <path d="M6 6l12 12M18 6L6 18" />
@@ -174,7 +199,7 @@ export default function ContentPool() {
         />
         {pool?.length ? <span className="text-xs tabular-nums text-neutral-400">{pool.length}</span> : null}
       </form>
-      {pool ? <PoolGrid pool={pool} on_use={(item) => void use(item)} on_delete={(item) => void drop(item)} /> : null}
+      {pool ? <PoolGrid pool={pool} on_use={(item) => void use(item)} on_delete={(item) => void drop(item)} on_pool={set_pool} /> : null}
       {note ? (
         <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center">
           <span className="rounded-full bg-neutral-900/90 px-4 py-2 text-sm text-white">{note}</span>

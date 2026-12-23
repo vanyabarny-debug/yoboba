@@ -940,6 +940,7 @@ export default function ContentBoard() {
           on_next={() => open_index < ordered.length - 1 && set_open_id(ordered[open_index + 1])}
           on_close={() => set_open_id(null)}
           on_act={(body) => act(opened.id, body)}
+          on_delete={() => void remove(opened.id)}
         />
       ) : null}
 
@@ -1008,6 +1009,11 @@ export default function ContentBoard() {
                     })
                     .catch((e) => set_error(e instanceof Error ? e.message : 'не вышло'));
                 }}
+                on_delete={(entry) => {
+                  set_pool((prev) => prev.filter((p) => p.id !== entry.id));
+                  void call({ action: 'pool_delete', id: entry.id }).catch(() => {});
+                }}
+                on_pool={set_pool}
               />
             </div>
           </div>

@@ -249,6 +249,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ pool });
   }
 
+  if (input.action === 'pool_refresh') {
+    const board_now = await read_board();
+    const hit = board_now.pool.find((p) => p.id === input.id);
+    if (!hit || hit.image || !hit.url) return NextResponse.json({ pool: board_now.pool });
+    const meta = await resolve_link(hit.url);
+    const pool = await update_board((board) => {
+      const row = board.pool.find((p) => p.id === input.id);
+      if (row && !row.image) {
+        if (meta.thumb) row.image = meta.thumb;
+        if (!row.title && meta.title) row.title = meta.title;
+        if (/pinterest\.|pin\.it/i.test(row.url) && row.source === 'link') row.source = 'pinterest';
+      }
+      return board.pool;
+    });
+    return NextResponse.json({ pool });
+  }
+
   if (input.action === 'pool_delete') {
     const pool = await update_board((board) => {
       board.pool = board.pool.filter((p) => p.id !== input.id);
@@ -300,6 +317,15 @@ export async function POST(request: Request) {
       board.items.splice(idx, 1);
       gone = item;
       return 'deleted' as const;
+    }
+
+    if (input.action === 'refresh_thumb') {
+      if (!item.thumb && item.url) {
+        const meta = await resolve_link(item.url);
+        if (meta.thumb) item.thumb = inspo_image(meta.thumb);
+        if (!item.title && meta.title) item.title = meta.title;
+      }
+      return item;
     }
 
     if (input.action === 'comment') {
