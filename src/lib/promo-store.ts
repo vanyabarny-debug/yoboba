@@ -11,13 +11,13 @@ import {
   standard_promo_vignette,
 } from '@/lib/promo-image-vignette';
 
-export const promo_store_version = 52;
+export const promo_store_version = 53;
 
 const storage_key = 'yoboba_promo_store';
 const update_event = 'yoboba-promo-update';
 
 /** удалённые из продукта дефолтные акции — вычищаем при апгрейде стора */
-const retired_promo_ids = new Set(['promo-13']);
+const retired_promo_ids = new Set(['promo-13', 'promo-14', 'promo-15', 'promo-16', 'promo-18']);
 
 export const default_promos: promo_banner[] = [
   {
@@ -39,56 +39,6 @@ export const default_promos: promo_banner[] = [
     is_active: true,
   },
   {
-    id: 'promo-14',
-    title: 'студентам и\nшкольникам −30%',
-    subtitle: 'по дневнику или студенческому билету',
-    badge: '−30%',
-    image_url: '/images/promos/promo14.png?v=9',
-    link_url: '/akciya-studentam',
-    cta_label: 'условия скидки',
-    title_in_image: false,
-    title_layout: standard_promo_title_layout({ font_size: 17 }),
-    image_vignette: standard_promo_vignette(),
-    is_active: true,
-  },
-  {
-    id: 'promo-15',
-    title: 'подари ей\nнапиток',
-    badge: 'подарок',
-    image_url: '/images/promos/promo15.png?v=9',
-    link_url: '/akciya-podari-napitok',
-    cta_label: 'как подарить',
-    title_in_image: false,
-    title_layout: standard_promo_title_layout({ font_size: 18 }),
-    image_vignette: standard_promo_vignette(),
-    is_active: true,
-  },
-  {
-    id: 'promo-16',
-    title: 'напиток месяца\nsubzero',
-    subtitle: 'блюкюрасао · личи-ментол · кокосовое желе',
-    badge: 'месяца',
-    image_url: '/images/promos/promo-subzero.png?v=5',
-    link_url: '/napitok-mesyaca-subzero',
-    menu_id: 'subzero',
-    category: 'напиток месяца',
-    cta_label: 'подробнее',
-    title_in_image: false,
-    title_layout: default_promo_title_layout({
-      font_size: 17,
-      font_weight: 800,
-      x_pct: 50,
-      y_pct: 10,
-      anchor: 'top-center',
-      text_align: 'center',
-      color: '#ffffff',
-      shadow: true,
-      stroke: false,
-    }),
-    image_vignette: default_promo_image_vignette({ edge: 'top', strength: 34 }),
-    is_active: true,
-  },
-  {
     id: 'promo-17',
     title: 'с друзьями\nдешевле',
     badge: 'комбо',
@@ -104,19 +54,6 @@ export const default_promos: promo_banner[] = [
       anchor: 'bottom-center',
       text_align: 'center',
     }),
-    is_active: true,
-  },
-  {
-    id: 'promo-18',
-    title: 'ищем\nбариста',
-    subtitle: 'присоединяйся к команде yomoyo',
-    badge: 'работа',
-    image_url: '/images/promos/promo-barista.png?v=3',
-    link_url: '/rabota',
-    cta_label: 'узнать больше',
-    title_in_image: false,
-    title_layout: standard_promo_title_layout({ font_size: 18 }),
-    image_vignette: standard_promo_vignette(),
     is_active: true,
   },
   {
