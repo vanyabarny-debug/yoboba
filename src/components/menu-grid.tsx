@@ -186,7 +186,7 @@ function DishCard({
   );
 }
 
-const HOLIDAY_CATEGORY = 'новогодние новинки';
+const HOLIDAY_CATEGORIES = new Set(['новогодние новинки', 'согревающие новинки и акции']);
 
 /** по названию: у живой позиции может быть сгенерированный id */
 const holiday_card_bg: Record<string, string> = {
@@ -394,7 +394,8 @@ export default function MenuGrid({
                 <h2 className={category_heading_class_name(heading_style)}>{category}</h2>
               )}
 
-              {category.trim().toLowerCase() === HOLIDAY_CATEGORY ? (
+              {HOLIDAY_CATEGORIES.has(category.trim().toLowerCase()) ||
+              cat_items.some((i) => i.name.trim().toLowerCase() in holiday_card_bg) ? (
                 <div className="grid grid-cols-2 min-[1024px]:grid-cols-3 gap-3 sm:gap-4 overflow-visible pt-1">
                   {cat_items.map((item) => (
                     <div key={item.id} className="min-w-0 h-full overflow-visible">
