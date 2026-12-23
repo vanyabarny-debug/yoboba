@@ -372,7 +372,7 @@ export const default_menu_items: menu_item[] = [
     recommendations: [],
     badge: { text: 'месяца' },
   }),
-  item('americano', 'американо', 220, COFFEE_CATEGORY, `${local('coffee-open')}?v=1`, {
+  item('americano', 'американо', 220, COFFEE_CATEGORY, `${local('americano')}?v=1`, {
     composition: 'эспрессо\nвода\nсироп — доплата',
     volumes: [{ ml: 330, add: 0 }],
     has_toppings: true,
@@ -396,7 +396,7 @@ export const default_menu_items: menu_item[] = [
     hot: true,
     recommendations: ['cappuccino', 'americano'],
   }),
-  item('glintvein-classic', 'глинтвейн', 250, COFFEE_CATEGORY, `${local('coffee-cup')}?v=1`, {
+  item('glintvein-classic', 'глинтвейн', 250, COFFEE_CATEGORY, `${local('glintvein-classic')}?v=1`, {
     composition: 'сок\nспеции',
     volumes: [{ ml: 330, add: 0 }],
     has_toppings: false,
@@ -404,7 +404,7 @@ export const default_menu_items: menu_item[] = [
     hot: true,
     recommendations: ['kakao-classic', 'americano'],
   }),
-  item('kakao-classic', 'какао', 280, COFFEE_CATEGORY, `${local('coffee-cup')}?v=1`, {
+  item('kakao-classic', 'какао', 280, COFFEE_CATEGORY, `${local('kakao-classic')}?v=1`, {
     composition: 'молоко\nкакао',
     volumes: [{ ml: 330, add: 0 }],
     has_toppings: false,
