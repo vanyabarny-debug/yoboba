@@ -17,6 +17,7 @@ import {
   MENU_PAD_L,
   MENU_PAD_R,
   MENU_PAD_T,
+  MENU_PLATE_SQUARE,
   MENU_SITE,
   MENU_SUGAR,
   MENU_TEXT_DEFAULTS,
@@ -229,6 +230,7 @@ export default function MenuBoard({
       title_scale: layout.title_scale,
       item_scale: layout.item_scale,
       plate_scale: layout.plate_scale,
+      qr_scale: layout.qr_scale ?? 100,
     },
   };
 
@@ -662,12 +664,13 @@ export default function MenuBoard({
                   ['title_scale', 'заголовки'],
                   ['item_scale', 'карточки'],
                   ['plate_scale', 'плашки'],
+                  ['qr_scale', 'QR'],
                 ] as const
               ).map(([key, label]) => (
                 <Stepper
                   key={key}
                   label={label}
-                  value={layout[key]}
+                  value={layout[key] ?? 100}
                   min={MENU_SCALE_MIN}
                   max={MENU_SCALE_MAX}
                   step={10}
@@ -871,9 +874,10 @@ function Block({
       ) : null}
       {block.kind === 'sugar' ? <SugarBlock texts={texts} on_text={on_text} /> : null}
       {block.kind === 'extra' ? <ExtraBlock texts={texts} on_text={on_text} /> : null}
+      {block.kind === 'cheese' ? <CheeseBlock texts={texts} on_text={on_text} /> : null}
       {block.kind === 'wifi' ? <WifiBlock texts={texts} on_text={on_text} /> : null}
-      {block.kind === 'note' ? <NoteBlock qr={qr} prefix="note" texts={texts} on_text={on_text} /> : null}
-      {block.kind === 'qr2' ? <NoteBlock qr={qr2} prefix="qr2" texts={texts} on_text={on_text} /> : null}
+      {block.kind === 'note' ? <NoteBlock qr={qr} prefix="note" qr_scale={scales.qr_scale} texts={texts} on_text={on_text} /> : null}
+      {block.kind === 'qr2' ? <NoteBlock qr={qr2} prefix="qr2" qr_scale={scales.qr_scale} texts={texts} on_text={on_text} /> : null}
     </div>
   );
 }
@@ -1040,7 +1044,7 @@ const plate_style = (h: number): React.CSSProperties => ({
 function SugarBlock(props: text_props) {
   const top = MENU_SUGAR.levels[MENU_SUGAR.levels.length - 1];
   return (
-    <div className="flex flex-col justify-between" style={plate_style(MENU_SUGAR.h)}>
+    <div className="flex flex-col justify-between" style={{ height: sz(MENU_SUGAR.h), padding: `${sz(8)} 0` }}>
       <Editable
         {...props}
         id="sugar_title"
@@ -1092,28 +1096,56 @@ function SugarBlock(props: text_props) {
   );
 }
 
+const square_plate_style = () => ({
+  ...plate_style(MENU_PLATE_SQUARE),
+  width: sz(MENU_PLATE_SQUARE),
+});
+
 function ExtraBlock(props: text_props) {
   return (
-    <div className="flex items-stretch justify-between" style={plate_style(MENU_EXTRA.h)}>
-      <div className="flex flex-col items-start justify-between">
-        <Editable
-          {...props}
-          id="extra_title"
-          className="uppercase leading-none"
-          style={{ fontSize: sz(MENU_CARD.title), fontWeight: 800 }}
-        />
-        <Editable
-          {...props}
-          id="extra_note"
-          className="leading-none"
-          style={{ fontSize: sz(MENU_EXTRA.note_size), color: MENU_MUTED }}
-        />
-      </div>
+    <div className="flex flex-col items-start justify-between" style={square_plate_style()}>
+      <Editable
+        {...props}
+        id="extra_title"
+        className="uppercase leading-tight"
+        style={{ fontSize: sz(MENU_CARD.title), fontWeight: 800 }}
+      />
       <Editable
         {...props}
         id="extra_price"
-        className="self-center leading-none"
-        style={{ fontSize: sz(MENU_EXTRA.price_size), fontWeight: 500 }}
+        className="leading-none"
+        style={{ fontSize: sz(MENU_EXTRA.price_size), fontWeight: 700 }}
+      />
+      <Editable
+        {...props}
+        id="extra_note"
+        className="leading-tight"
+        style={{ fontSize: sz(MENU_EXTRA.note_size), color: MENU_MUTED }}
+      />
+    </div>
+  );
+}
+
+function CheeseBlock(props: text_props) {
+  return (
+    <div className="flex flex-col items-start justify-between" style={square_plate_style()}>
+      <Editable
+        {...props}
+        id="cheese_title"
+        className="uppercase leading-tight"
+        style={{ fontSize: sz(MENU_CARD.title), fontWeight: 800 }}
+      />
+      <Editable
+        {...props}
+        id="cheese_price"
+        className="leading-none"
+        style={{ fontSize: sz(MENU_EXTRA.price_size), fontWeight: 700 }}
+      />
+      <Editable
+        {...props}
+        id="cheese_note"
+        className="leading-tight"
+        style={{ fontSize: sz(MENU_EXTRA.note_size), color: MENU_MUTED }}
       />
     </div>
   );
@@ -1121,21 +1153,13 @@ function ExtraBlock(props: text_props) {
 
 function WifiBlock(props: text_props) {
   return (
-    <div className="flex items-stretch justify-between" style={plate_style(MENU_WIFI.h)}>
-      <div className="flex min-w-0 flex-col items-start justify-between">
-        <Editable
-          {...props}
-          id="wifi_title"
-          className="uppercase leading-none"
-          style={{ fontSize: sz(MENU_CARD.title), fontWeight: 800 }}
-        />
-        <Editable
-          {...props}
-          id="wifi_note"
-          className="leading-none"
-          style={{ fontSize: sz(MENU_WIFI.note_size), color: MENU_MUTED }}
-        />
-      </div>
+    <div className="flex flex-col items-start justify-between" style={square_plate_style()}>
+      <Editable
+        {...props}
+        id="wifi_title"
+        className="uppercase leading-tight"
+        style={{ fontSize: sz(MENU_CARD.title), fontWeight: 800 }}
+      />
       <svg
         viewBox="0 0 100 100"
         fill="none"
@@ -1143,7 +1167,7 @@ function WifiBlock(props: text_props) {
         strokeWidth="10"
         strokeLinecap="round"
         aria-hidden
-        className="shrink-0 self-center"
+        className="shrink-0"
         style={{ width: sz(MENU_WIFI.icon), height: sz(MENU_WIFI.icon) }}
       >
         {[28, 52, 76].map((r) => (
@@ -1151,47 +1175,59 @@ function WifiBlock(props: text_props) {
         ))}
         <circle cx="50" cy="86" r="8" fill={MENU_INK} stroke="none" />
       </svg>
+      <Editable
+        {...props}
+        id="wifi_note"
+        className="leading-tight"
+        style={{ fontSize: sz(MENU_WIFI.note_size), color: MENU_MUTED }}
+      />
     </div>
   );
 }
 
-function NoteBlock({ qr, prefix, ...props }: text_props & { qr: string; prefix: 'note' | 'qr2' }) {
+function NoteBlock({
+  qr,
+  prefix,
+  qr_scale,
+  ...props
+}: text_props & { qr: string; prefix: 'note' | 'qr2'; qr_scale: number }) {
   const title_id = `${prefix}_title` as menu_text_key;
   const body_id = `${prefix}_body` as menu_text_key;
   const site_id = `${prefix}_site` as menu_text_key;
+  const qr_size = (MENU_NOTE.qr * qr_scale) / 100;
   return (
-    <div className="flex items-center justify-between" style={{ height: sz(MENU_NOTE.h), gap: sz(24) }}>
-      <div className="flex min-w-0 flex-col items-start" style={{ gap: sz(7) }}>
-        <Editable
-          {...props}
-          id={title_id}
-          className="leading-none"
-          style={{ fontSize: sz(MENU_NOTE.title_size), fontWeight: 700 }}
-        />
-        <Editable
-          {...props}
-          id={body_id}
-          className="leading-none"
-          style={{ fontSize: sz(MENU_NOTE.body_size), color: MENU_MUTED }}
-        />
-        <Editable
-          {...props}
-          id={site_id}
-          className="leading-none"
-          style={{ fontSize: sz(MENU_NOTE.site_size), color: MENU_MUTED }}
-        />
-      </div>
+    <div className="flex flex-col items-center text-center" style={{ gap: sz(14) }}>
       {qr ? (
         <img
           src={qr}
           alt=""
           draggable={false}
           className="block shrink-0"
-          style={{ width: sz(MENU_NOTE.qr), height: sz(MENU_NOTE.qr) }}
+          style={{ width: sz(qr_size), height: sz(qr_size) }}
         />
       ) : (
-        <div className="shrink-0" style={{ width: sz(MENU_NOTE.qr), height: sz(MENU_NOTE.qr) }} />
+        <div className="shrink-0" style={{ width: sz(qr_size), height: sz(qr_size) }} />
       )}
+      <div className="flex min-w-0 flex-col items-center" style={{ gap: sz(6) }}>
+        <Editable
+          {...props}
+          id={title_id}
+          className="leading-tight"
+          style={{ fontSize: sz(MENU_NOTE.title_size), fontWeight: 700 }}
+        />
+        <Editable
+          {...props}
+          id={body_id}
+          className="leading-tight"
+          style={{ fontSize: sz(MENU_NOTE.body_size), color: MENU_MUTED }}
+        />
+        <Editable
+          {...props}
+          id={site_id}
+          className="leading-tight"
+          style={{ fontSize: sz(MENU_NOTE.site_size), color: MENU_MUTED }}
+        />
+      </div>
     </div>
   );
 }

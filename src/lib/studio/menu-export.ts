@@ -10,6 +10,7 @@ import {
   MENU_PAD_L,
   MENU_PAD_R,
   MENU_PAD_T,
+  MENU_PLATE_SQUARE,
   MENU_SUGAR,
   MENU_TITLE_SIZE,
   MENU_WIFI,
@@ -89,16 +90,17 @@ function draw_column(ctx: CanvasRenderingContext2D, blocks: menu_block[], x: num
     else if (block.kind === 'logo') y = draw_logo(ctx, x, y, (k * scales.logo_scale) / 100, texts);
     else if (block.kind === 'options') y = draw_title(ctx, texts.options_title, x, y, width, title_k);
     else if (block.kind === 'sugar') y = draw_sugar(ctx, x, y, width, plate_k, texts);
-    else if (block.kind === 'extra') y = draw_extra(ctx, x, y, width, plate_k, texts);
-    else if (block.kind === 'wifi') y = draw_wifi(ctx, x, y, width, plate_k, texts);
+    else if (block.kind === 'extra') y = draw_extra(ctx, x, y, plate_k, texts.extra_title, texts.extra_price, texts.extra_note);
+    else if (block.kind === 'cheese') y = draw_extra(ctx, x, y, plate_k, texts.cheese_title, texts.cheese_price, texts.cheese_note);
+    else if (block.kind === 'wifi') y = draw_wifi(ctx, x, y, plate_k, texts);
     else if (block.kind === 'qr2')
-      y = draw_note(ctx, x, y, width, k, p.qr2, {
+      y = draw_note(ctx, x, y, width, k, scales.qr_scale, p.qr2, {
         ...texts,
         note_title: texts.qr2_title,
         note_body: texts.qr2_body,
         note_site: texts.qr2_site,
       });
-    else y = draw_note(ctx, x, y, width, k, qr, texts);
+    else y = draw_note(ctx, x, y, width, k, scales.qr_scale, qr, texts);
   });
 }
 
@@ -128,11 +130,10 @@ function draw_logo(ctx: CanvasRenderingContext2D, x: number, y: number, k: numbe
 function draw_sugar(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, k: number, texts: menu_texts) {
   const h = MENU_SUGAR.h * k;
   const border = MENU_CARD.border * k;
-  const pad = MENU_CARD.pad * k + border;
+  const pad = 8 * k;
   const dot = MENU_SUGAR.dot * k;
   const label = MENU_SUGAR.label * k;
   const extra = MENU_SUGAR.extra * k;
-  plate(ctx, x, y, width, h, k);
   ctx.fillStyle = MENU_INK;
   ctx.font = `800 ${MENU_CARD.title * k}px Nunito, sans-serif`;
   ctx.fillText(texts.sugar_title.toUpperCase(), x + pad, y + pad);
@@ -180,41 +181,44 @@ function draw_sugar(ctx: CanvasRenderingContext2D, x: number, y: number, width: 
   return y + h;
 }
 
-function draw_extra(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, k: number, texts: menu_texts) {
-  const h = MENU_EXTRA.h * k;
+function draw_extra(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  k: number,
+  title: string,
+  price: string,
+  note_text: string,
+) {
+  const side = MENU_PLATE_SQUARE * k;
   const pad = (MENU_CARD.pad + MENU_CARD.border) * k;
   const note = MENU_EXTRA.note_size * k;
-  plate(ctx, x, y, width, h, k);
+  plate(ctx, x, y, side, side, k);
   ctx.fillStyle = MENU_INK;
   ctx.font = `800 ${MENU_CARD.title * k}px Nunito, sans-serif`;
-  ctx.fillText(texts.extra_title.toUpperCase(), x + pad, y + pad);
+  ctx.fillText(title.toUpperCase(), x + pad, y + pad, side - pad * 2);
+  ctx.fillStyle = MENU_INK;
+  ctx.font = `700 ${MENU_EXTRA.price_size * k}px Nunito, sans-serif`;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(price, x + pad, y + side / 2, side - pad * 2);
+  ctx.textBaseline = 'top';
   ctx.fillStyle = MENU_MUTED;
   ctx.font = `400 ${note}px Nunito, sans-serif`;
-  ctx.fillText(texts.extra_note, x + pad, y + h - pad - note);
-  ctx.fillStyle = MENU_INK;
-  ctx.font = `500 ${MENU_EXTRA.price_size * k}px Nunito, sans-serif`;
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(texts.extra_price, x + width - pad, y + h / 2);
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  return y + h;
+  ctx.fillText(note_text, x + pad, y + side - pad - note, side - pad * 2);
+  return y + side;
 }
 
-function draw_wifi(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, k: number, texts: menu_texts) {
-  const h = MENU_WIFI.h * k;
+function draw_wifi(ctx: CanvasRenderingContext2D, x: number, y: number, k: number, texts: menu_texts) {
+  const side = MENU_PLATE_SQUARE * k;
   const pad = (MENU_CARD.pad + MENU_CARD.border) * k;
   const note = MENU_WIFI.note_size * k;
-  plate(ctx, x, y, width, h, k);
+  plate(ctx, x, y, side, side, k);
   ctx.fillStyle = MENU_INK;
   ctx.font = `800 ${MENU_CARD.title * k}px Nunito, sans-serif`;
-  ctx.fillText(texts.wifi_title.toUpperCase(), x + pad, y + pad);
-  ctx.fillStyle = MENU_MUTED;
-  ctx.font = `400 ${note}px Nunito, sans-serif`;
-  ctx.fillText(texts.wifi_note, x + pad, y + h - pad - note);
+  ctx.fillText(texts.wifi_title.toUpperCase(), x + pad, y + pad, side - pad * 2);
   const size = MENU_WIFI.icon * k;
-  const cx = x + width - pad - size / 2;
-  const base = y + h / 2 + size * 0.36;
+  const cx = x + pad + size / 2;
+  const base = y + side / 2 + size * 0.36;
   ctx.strokeStyle = MENU_INK;
   ctx.fillStyle = MENU_INK;
   ctx.lineCap = 'round';
@@ -228,7 +232,10 @@ function draw_wifi(ctx: CanvasRenderingContext2D, x: number, y: number, width: n
   ctx.arc(cx, base, size * 0.08, 0, Math.PI * 2);
   ctx.fill();
   ctx.lineCap = 'butt';
-  return y + h;
+  ctx.fillStyle = MENU_MUTED;
+  ctx.font = `400 ${note}px Nunito, sans-serif`;
+  ctx.fillText(texts.wifi_note, x + pad, y + side - pad - note, side - pad * 2);
+  return y + side;
 }
 
 function draw_note(
@@ -237,28 +244,31 @@ function draw_note(
   y: number,
   width: number,
   k: number,
+  qr_scale: number,
   qr: HTMLImageElement | null,
   texts: menu_texts,
 ) {
-  const h = MENU_NOTE.h * k;
-  const size = MENU_NOTE.qr * k;
-  if (qr) ctx.drawImage(qr, x + width - size, y + (h - size) / 2, size, size);
+  const size = ((MENU_NOTE.qr * qr_scale) / 100) * k;
+  const cx = x + width / 2;
+  if (qr) ctx.drawImage(qr, cx - size / 2, y, size, size);
   const title = MENU_NOTE.title_size * k;
   const body = MENU_NOTE.body_size * k;
   const site = MENU_NOTE.site_size * k;
-  const gap = 7 * k;
-  let ty = y + (h - (title + body + site + gap * 2)) / 2;
+  const gap = 6 * k;
+  let ty = y + size + 14 * k;
+  ctx.textAlign = 'center';
   ctx.fillStyle = MENU_INK;
   ctx.font = `700 ${title}px Nunito, sans-serif`;
-  ctx.fillText(texts.note_title, x, ty);
+  ctx.fillText(texts.note_title, cx, ty);
   ty += title + gap;
   ctx.fillStyle = MENU_MUTED;
   ctx.font = `400 ${body}px Nunito, sans-serif`;
-  ctx.fillText(texts.note_body, x, ty);
+  ctx.fillText(texts.note_body, cx, ty);
   ty += body + gap;
   ctx.font = `400 ${site}px Nunito, sans-serif`;
-  ctx.fillText(texts.note_site, x, ty);
-  return y + h;
+  ctx.fillText(texts.note_site, cx, ty);
+  ctx.textAlign = 'left';
+  return ty + site;
 }
 
 function plate(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, k: number) {

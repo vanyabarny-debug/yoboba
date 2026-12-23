@@ -22,10 +22,11 @@ export const MENU_TITLE_SIZE = Math.round(36 * 1.4);
 
 export const MENU_LOGO = { h: 120, size: 104 };
 export const MENU_CARD = { pad: 28, radius: 28, title: 30, border: 3 };
-export const MENU_SUGAR = { levels: [0, 50, 100, 150], h: 244, dot: 60, label: 22, extra: 20 };
-export const MENU_EXTRA = { h: 156, price_size: 64, note_size: 22 };
-export const MENU_NOTE = { h: 210, qr: 210, title_size: 36, body_size: 26, site_size: 22 };
-export const MENU_WIFI = { h: 156, icon: 84, note_size: 22 };
+export const MENU_PLATE_SQUARE = 240;
+export const MENU_SUGAR = { levels: [0, 50, 100, 150], h: 220, dot: 60, label: 22, extra: 20 };
+export const MENU_EXTRA = { h: 240, price_size: 56, note_size: 20 };
+export const MENU_NOTE = { h: 210, qr: 220, title_size: 32, body_size: 22, site_size: 20 };
+export const MENU_WIFI = { h: 240, icon: 80, note_size: 20 };
 
 export const MENU_INK = '#20181B';
 export const MENU_MUTED = '#8B8689';
@@ -33,7 +34,7 @@ export const MENU_ACCENT = '#FF6B6B';
 
 export const MENU_TEXT_DEFAULTS = {
   logo: 'yomoyo',
-  options_title: 'опции',
+  options_title: 'перед заказом не забудь уточнить',
   sugar_title: 'сладость',
   sugar_0: '0%',
   sugar_50: '50%',
@@ -43,10 +44,13 @@ export const MENU_TEXT_DEFAULTS = {
   extra_title: 'топпинг ×2',
   extra_price: '+60 ₽',
   extra_note: 'любой на выбор',
+  cheese_title: 'сырная шапка',
+  cheese_price: '+60 ₽',
+  cheese_note: 'сливочная пенка',
   wifi_title: 'бесплатный wi-fi',
   wifi_note: 'пароль спроси у бариста',
   note_title: 'полное меню на сайте',
-  note_body: 'все напитки, фото и заказ — по QR',
+  note_body: 'все напитки и фото — по QR',
   note_site: 'yomoyo.su',
   note_url: 'https://yomoyo.su',
   qr2_title: 'мы в телеграме',
@@ -66,12 +70,12 @@ export function sugar_key(level: number) {
   return `sugar_${level}` as menu_text_key;
 }
 
-export type extra_kind = 'logo' | 'options' | 'sugar' | 'extra' | 'wifi' | 'note' | 'qr2';
-const extra_kinds: extra_kind[] = ['logo', 'options', 'sugar', 'extra', 'wifi', 'note', 'qr2'];
+export type extra_kind = 'logo' | 'options' | 'sugar' | 'extra' | 'cheese' | 'wifi' | 'note' | 'qr2';
+const extra_kinds: extra_kind[] = ['logo', 'options', 'sugar', 'extra', 'cheese', 'wifi', 'note', 'qr2'];
 
 /** плашки, которые растут вместе с «масштабом плашек» */
 export function is_plate(kind: menu_block['kind']) {
-  return kind === 'sugar' || kind === 'extra' || kind === 'wifi';
+  return kind === 'sugar' || kind === 'extra' || kind === 'cheese' || kind === 'wifi';
 }
 
 export type menu_block =
@@ -87,6 +91,7 @@ export type board_layout = {
   items: Record<string, string[]>;
   texts: Partial<menu_texts>;
   hidden: string[];
+  hidden_items?: string[];
   moves: Record<string, string>;
   price2: price2_mode;
   /** отступ под заголовком категории и между блоками, px листа до масштаба */
@@ -97,9 +102,10 @@ export type board_layout = {
   title_scale: number;
   item_scale: number;
   plate_scale: number;
+  qr_scale: number;
 };
 
-export type menu_scales = Pick<board_layout, 'logo_scale' | 'title_scale' | 'item_scale' | 'plate_scale'>;
+export type menu_scales = Pick<board_layout, 'logo_scale' | 'title_scale' | 'item_scale' | 'plate_scale' | 'qr_scale'>;
 
 export const empty_layout: board_layout = {
   left: [],
@@ -107,6 +113,7 @@ export const empty_layout: board_layout = {
   items: {},
   texts: {},
   hidden: [],
+  hidden_items: [],
   moves: {},
   price2: 'add',
   head_gap: MENU_HEAD_GAP,
@@ -115,6 +122,7 @@ export const empty_layout: board_layout = {
   title_scale: 100,
   item_scale: 100,
   plate_scale: 100,
+  qr_scale: 100,
 };
 
 export type menu_card = {
@@ -185,6 +193,7 @@ export function block_label(block: menu_block, texts: menu_texts) {
   if (block.kind === 'options') return texts.options_title;
   if (block.kind === 'sugar') return texts.sugar_title;
   if (block.kind === 'extra') return texts.extra_title;
+  if (block.kind === 'cheese') return texts.cheese_title;
   if (block.kind === 'wifi') return texts.wifi_title;
   if (block.kind === 'qr2') return texts.qr2_title;
   return texts.note_title;
@@ -198,10 +207,11 @@ const BASIC_DRINK_MATCHERS = [
   /матча\s+латте/i,
 ];
 
-/** шаблон: 5 базовых напитков + комбо слева, крупный QR на сайт и второй QR справа */
+/** шаблон: только 5 базовых напитков + комбо слева, крупный QR на сайт и второй QR + опции справа */
 export function build_basic_qr_preset(groups: menu_group[], current: board_layout): board_layout {
   const left: string[] = ['extra:logo'];
   const hidden: string[] = [];
+  const hidden_items: string[] = [];
   const items: Record<string, string[]> = {};
   const combo_group = groups.find((g) => /комбо/i.test(g.title));
 
@@ -211,6 +221,9 @@ export function build_basic_qr_preset(groups: menu_group[], current: board_layou
     if (matched.length > 0) {
       left.push(`group:${g.id}`);
       items[g.id] = matched.map((it) => it.id);
+      for (const it of g.items) {
+        if (!matched.some((m) => m.id === it.id)) hidden_items.push(it.id);
+      }
     } else {
       hidden.push(`group:${g.id}`);
     }
@@ -223,9 +236,10 @@ export function build_basic_qr_preset(groups: menu_group[], current: board_layou
   return {
     ...current,
     left,
-    right: ['extra:note', 'extra:qr2', 'extra:options', 'extra:sugar', 'extra:extra', 'extra:wifi'],
+    right: ['extra:note', 'extra:qr2', 'extra:options', 'extra:sugar', 'extra:extra', 'extra:cheese', 'extra:wifi'],
     items,
     hidden,
+    hidden_items,
   };
 }
 
@@ -271,9 +285,14 @@ export function arrange(source: menu_group[], layout: board_layout | null) {
   const hidden = new Set(layout?.hidden ?? []);
   const by_key = new Map<string, menu_block>();
   const mode = layout?.price2 ?? 'add';
+  const hidden_items = new Set(layout?.hidden_items ?? []);
   for (const group of groups) {
     const key = group_key(group.id);
-    by_key.set(key, { key, kind: 'group', group: with_price2(ordered(group, layout?.items[group.id]), mode) });
+    const filtered = hidden_items.size
+      ? { ...group, items: group.items.filter((it) => !hidden_items.has(it.id)) }
+      : group;
+    if (!filtered.items.length) continue;
+    by_key.set(key, { key, kind: 'group', group: with_price2(ordered(filtered, layout?.items[group.id]), mode) });
   }
   for (const kind of extra_kinds) by_key.set(extra_key(kind), { key: extra_key(kind), kind });
 
@@ -295,12 +314,12 @@ export function arrange(source: menu_group[], layout: board_layout | null) {
   if (!used.has(logo.key)) left.unshift(logo);
   for (const group of groups) {
     const key = group_key(group.id);
-    if (used.has(key)) continue;
+    if (used.has(key) || !by_key.has(key)) continue;
     (group.column === 'right' ? right : left).push(by_key.get(key)!);
   }
   // новые блоки встают перед соседом, если раскладка уже сохранена без них
-  const before: Partial<Record<extra_kind, extra_kind>> = { options: 'sugar', wifi: 'note' };
-  for (const kind of ['options', 'sugar', 'extra', 'wifi', 'note'] as const) {
+  const before: Partial<Record<extra_kind, extra_kind>> = { options: 'sugar', cheese: 'wifi', wifi: 'note' };
+  for (const kind of ['options', 'sugar', 'extra', 'cheese', 'wifi', 'note', 'qr2'] as const) {
     const key = extra_key(kind);
     if (used.has(key)) continue;
     const block = by_key.get(key)!;
@@ -396,6 +415,7 @@ export function clean_layout(raw: unknown): board_layout {
     items: from_pims ? {} : items,
     texts: from_pims ? {} : texts,
     hidden: from_pims ? [] : keys(row.hidden),
+    hidden_items: from_pims ? [] : keys(row.hidden_items),
     moves: from_pims ? {} : moves,
     price2: row.price2 === 'full' ? 'full' : 'add',
     head_gap: from_pims ? MENU_HEAD_GAP : clean_gap(row.head_gap, MENU_HEAD_GAP),
@@ -404,6 +424,7 @@ export function clean_layout(raw: unknown): board_layout {
     title_scale: from_pims ? 100 : clean_scale(row.title_scale),
     item_scale: from_pims ? 100 : clean_scale(row.item_scale),
     plate_scale: from_pims ? 100 : clean_scale(row.plate_scale),
+    qr_scale: from_pims ? 100 : clean_scale(row.qr_scale),
   };
 }
 
