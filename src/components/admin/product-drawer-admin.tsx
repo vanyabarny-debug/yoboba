@@ -70,7 +70,7 @@ export default function ProductDrawerAdmin({ item, open, on_close, on_save, on_d
       const store = get_site_content_store();
       set_composition(store.category_compositions[item.category] ?? '');
       set_topping_price(
-        item.category === 'кофе'
+                item.category === 'кофе и не бабл-ти'
           ? get_item_topping_portion_price(item)
           : get_topping_portion_price_value()
       );

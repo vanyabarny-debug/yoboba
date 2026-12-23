@@ -1735,7 +1735,7 @@ export default function HomeClient({
 
       {(() => {
         const coffee_items = menu.filter(
-          (i) => i.is_available !== false && i.archived !== true && i.category === 'кофе'
+          (i) => i.is_available !== false && i.archived !== true && i.category === 'кофе и не бабл-ти'
         );
         const min_coffee_price = coffee_items.length
           ? Math.min(...coffee_items.map((i) => i.price))
@@ -1747,7 +1747,7 @@ export default function HomeClient({
               onClick={() => {
                 set_active_category(null);
                 requestAnimationFrame(() => {
-                  const el = document.getElementById(`cat-${encodeURIComponent('кофе')}`);
+                  const el = document.getElementById(`cat-${encodeURIComponent('кофе и не бабл-ти')}`);
                   if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 });
               }}
@@ -2097,7 +2097,7 @@ export default function HomeClient({
         brand: brand_cfg,
         min_coffee_price: (() => {
           const prices = menu
-            .filter((i) => i.is_available && item_in_category(i, 'кофе'))
+            .filter((i) => i.is_available && item_in_category(i, 'кофе и не бабл-ти'))
             .map((i) => i.price);
           return prices.length > 0 ? Math.min(...prices) : 220;
         })(),

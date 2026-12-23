@@ -128,7 +128,7 @@ export function frost_applies_to(item: {
   const cat = (item.category || '').trim().toLowerCase();
   const id = item.id || item.menu_id || '';
   const name = (item.name || '').trim().toLowerCase();
-  if (cat === 'кофе') return false;
+  if (cat === 'кофе и не бабл-ти') return false;
   if (id.startsWith('kakao') || id.startsWith('glintvein') || id.startsWith('americano')) return false;
   if (id.startsWith('cappuccino') || id.startsWith('latte')) return false;
   if (/глинтвейн|какао|капучино|латте|американо/.test(name)) return false;

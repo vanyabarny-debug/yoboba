@@ -136,7 +136,7 @@ export function get_topping_portion_price_value(): number {
 
 /** цена порции добавки: для кофе — сироп из аддонов, иначе общий топпинг */
 export function get_item_topping_portion_price(item: Pick<menu_item, 'category'>): number {
-  if (item.category === 'кофе') {
+  if (item.category === 'кофе и не бабл-ти') {
     const syrup = get_addons().find((addon) => addon.id === 'syrup');
     const price = syrup?.price;
     return Number.isFinite(price) && (price as number) > 0 ? Math.round(price as number) : 40;
@@ -155,7 +155,7 @@ const category_topping: Record<string, string> = {
   лимонады: 'джус-боллы',
   'на фруктовом пюре': 'джус-боллы',
   'напиток месяца': 'джус-боллы',
-  кофе: 'сироп',
+  'кофе и не бабл-ти': 'сироп',
   комбо: 'тапиока',
 };
 

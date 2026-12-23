@@ -66,20 +66,22 @@ export function is_retired_menu_item(item: Pick<menu_item, 'id' | 'name'>): bool
   );
 }
 
-export const COFFEE_CATEGORY = 'кофе';
+export const COFFEE_CATEGORY = 'кофе и не бабл-ти';
+/** старое имя категории: на загрузке переводим в COFFEE_CATEGORY */
+const legacy_coffee_category = 'кофе';
 
 export const default_categories = [
   WARM_DRINKS_CATEGORY,
+  COFFEE_CATEGORY,
   CLASSIC_CATEGORY,
   'лимонады',
   'на фруктовом пюре',
   'молочные',
-  COFFEE_CATEGORY,
   'комбо',
 ];
 
 function with_default_categories(categories: string[]) {
-  const out = fold_warm_drink_categories(categories);
+  const out = fold_warm_drink_categories(categories.map(fold_category_name));
   for (const cat of default_categories) {
     if (!out.includes(cat)) {
       const combo_i = out.indexOf('комбо');
@@ -87,6 +89,11 @@ function with_default_categories(categories: string[]) {
       else out.push(cat);
     }
   }
+  // кофе — сразу перед классикой (после тёплых напитков)
+  const coffee_i = out.indexOf(COFFEE_CATEGORY);
+  if (coffee_i >= 0) out.splice(coffee_i, 1);
+  const classic_i = out.indexOf(CLASSIC_CATEGORY);
+  out.splice(classic_i >= 0 ? classic_i : out.length, 0, COFFEE_CATEGORY);
   return out;
 }
 
@@ -122,6 +129,7 @@ export function fold_warm_drink_categories(categories: string[]): string[] {
 }
 
 function fold_category_name(name: string) {
+  if (name === legacy_coffee_category) return COFFEE_CATEGORY;
   if (folded_warm_categories.has(name)) return WARM_DRINKS_CATEGORY;
   if (folded_month_categories.has(name) || name === MONTH_DRINK_CATEGORY) return MONTH_DRINK_CATEGORY;
   return name;
