@@ -145,6 +145,163 @@ export function draw_text(ctx: CanvasRenderingContext2D, layer: design_layer) {
   });
 }
 
+export function shape_pad(layer: design_layer) {
+  const stroke = (layer.shape_stroke_width ?? 0) / 2;
+  const shadow = layer.shape_shadow_on
+    ? (layer.shape_shadow_blur ?? 24) * 2 +
+      Math.max(Math.abs(layer.shape_shadow_x ?? 0), Math.abs(layer.shape_shadow_y ?? 12))
+    : 0;
+  return Math.ceil(Math.max(stroke, shadow) + 4);
+}
+
+function build_shape_path(layer: design_layer): Path2D {
+  const w = Math.max(1, layer.w);
+  const h = Math.max(1, layer.h);
+  const kind = layer.shape ?? 'circle';
+  const p = new Path2D();
+  if (kind === 'rect') {
+    const r = Math.max(0, Math.min(layer.shape_radius ?? 0, w / 2, h / 2));
+    if (r > 0 && typeof p.roundRect === 'function') p.roundRect(0, 0, w, h, r);
+    else p.rect(0, 0, w, h);
+    return p;
+  }
+  if (kind === 'circle') {
+    p.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    return p;
+  }
+  if (kind === 'triangle') {
+    p.moveTo(w / 2, 0);
+    p.lineTo(w, h);
+    p.lineTo(0, h);
+    p.closePath();
+    return p;
+  }
+  if (kind === 'diamond') {
+    p.moveTo(w / 2, 0);
+    p.lineTo(w, h / 2);
+    p.lineTo(w / 2, h);
+    p.lineTo(0, h / 2);
+    p.closePath();
+    return p;
+  }
+  if (kind === 'hexagon') {
+    for (let i = 0; i < 6; i += 1) {
+      const a = ((-90 + i * 60) * Math.PI) / 180;
+      const x = w / 2 + (w / 2) * Math.cos(a);
+      const y = h / 2 + (h / 2) * Math.sin(a);
+      if (i === 0) p.moveTo(x, y);
+      else p.lineTo(x, y);
+    }
+    p.closePath();
+    return p;
+  }
+  // 5-конечная звезда
+  const outer = 0.5;
+  const inner = 0.21;
+  for (let i = 0; i < 10; i += 1) {
+    const a = ((-90 + i * 36) * Math.PI) / 180;
+    const r = i % 2 === 0 ? outer : inner;
+    const x = w / 2 + w * r * Math.cos(a);
+    const y = h / 2 + h * r * Math.sin(a);
+    if (i === 0) p.moveTo(x, y);
+    else p.lineTo(x, y);
+  }
+  p.closePath();
+  return p;
+}
+
+export function draw_shape(
+  ctx: CanvasRenderingContext2D,
+  layer: design_layer,
+  pattern_img: CanvasImageSource | null = null,
+) {
+  const w = Math.max(1, layer.w);
+  const h = Math.max(1, layer.h);
+  const path = build_shape_path(layer);
+  const fill_kind = layer.shape_fill ?? 'solid';
+  const stroke_w = Math.max(0, layer.shape_stroke_width ?? 0);
+
+  let fill_style: string | CanvasGradient | CanvasPattern | null = null;
+  if (fill_kind === 'solid') {
+    fill_style = layer.color || '#FF6B6B';
+  } else if (fill_kind === 'linear') {
+    const a = ((layer.shape_fill_angle ?? 180) * Math.PI) / 180;
+    const dx = Math.sin(a);
+    const dy = -Math.cos(a);
+    const half = (Math.abs(w * dx) + Math.abs(h * dy)) / 2;
+    const g = ctx.createLinearGradient(w / 2 - dx * half, h / 2 - dy * half, w / 2 + dx * half, h / 2 + dy * half);
+    g.addColorStop(0, layer.color || '#FF6B6B');
+    g.addColorStop(1, layer.shape_fill_b || '#F04E45');
+    fill_style = g;
+  } else if (fill_kind === 'radial') {
+    const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w / 2, h / 2));
+    g.addColorStop(0, layer.color || '#FF6B6B');
+    g.addColorStop(1, layer.shape_fill_b || '#F04E45');
+    fill_style = g;
+  } else if (fill_kind === 'pattern') {
+    if (pattern_img) {
+      const pat = ctx.createPattern(pattern_img, 'repeat');
+      if (pat) {
+        const s = Math.max(0.05, layer.shape_pattern_scale ?? 1);
+        if (typeof pat.setTransform === 'function') pat.setTransform(new DOMMatrix().scale(s, s));
+        fill_style = pat;
+      }
+    } else {
+      fill_style = layer.color || '#FF6B6B';
+    }
+  }
+
+  // 1. заливка (+ внешняя тень, если есть заливка)
+  if (fill_style) {
+    ctx.save();
+    if (layer.shape_shadow_on) {
+      ctx.shadowColor = rgba(layer.shape_shadow_color || '#000000', layer.shape_shadow_opacity ?? 0.35);
+      ctx.shadowBlur = layer.shape_shadow_blur ?? 24;
+      ctx.shadowOffsetX = layer.shape_shadow_x ?? 0;
+      ctx.shadowOffsetY = layer.shape_shadow_y ?? 12;
+    }
+    ctx.fillStyle = fill_style;
+    ctx.fill(path);
+    ctx.restore();
+  }
+
+  // 2. внутренняя тень
+  if (layer.shape_inner_shadow_on) {
+    const blur = layer.shape_inner_shadow_blur ?? 24;
+    const ox = layer.shape_inner_shadow_x ?? 0;
+    const oy = layer.shape_inner_shadow_y ?? 10;
+    const pad = Math.max(w, h) + blur * 2 + Math.abs(ox) + Math.abs(oy) + 200;
+    const inverted = new Path2D();
+    inverted.rect(-pad, -pad, w + pad * 2, h + pad * 2);
+    inverted.addPath(path);
+    ctx.save();
+    ctx.clip(path);
+    ctx.shadowColor = rgba(layer.shape_inner_shadow_color || '#000000', layer.shape_inner_shadow_opacity ?? 0.35);
+    ctx.shadowBlur = blur;
+    ctx.shadowOffsetX = ox;
+    ctx.shadowOffsetY = oy;
+    ctx.fillStyle = '#000000';
+    ctx.fill(inverted, 'evenodd');
+    ctx.restore();
+  }
+
+  // 3. обводка (+ внешняя тень, если заливки нет)
+  if (stroke_w > 0) {
+    ctx.save();
+    if (!fill_style && layer.shape_shadow_on) {
+      ctx.shadowColor = rgba(layer.shape_shadow_color || '#000000', layer.shape_shadow_opacity ?? 0.35);
+      ctx.shadowBlur = layer.shape_shadow_blur ?? 24;
+      ctx.shadowOffsetX = layer.shape_shadow_x ?? 0;
+      ctx.shadowOffsetY = layer.shape_shadow_y ?? 12;
+    }
+    ctx.strokeStyle = layer.shape_stroke_color || '#20181B';
+    ctx.lineWidth = stroke_w;
+    ctx.lineJoin = 'round';
+    ctx.stroke(path);
+    ctx.restore();
+  }
+}
+
 export function paint_bg(ctx: CanvasRenderingContext2D, bg: design_bg, w: number, h: number) {
   if (bg.kind === 'linear') {
     const a = (bg.angle * Math.PI) / 180;
@@ -223,6 +380,10 @@ export async function render_doc(
         ctx.drawImage(bmp, 0, 0, layer.w, layer.h);
         bmp.close();
       }
+    } else if (layer.kind === 'shape') {
+      const bmp = layer.shape_fill === 'pattern' && layer.blob ? await load_bitmap(layer.blob) : null;
+      draw_shape(ctx, layer, bmp);
+      bmp?.close();
     } else if (layer.kind === 'qr') {
       const url = await QRCode.toDataURL(layer.text || 'https://yomoyo.su', {
         margin: 1,

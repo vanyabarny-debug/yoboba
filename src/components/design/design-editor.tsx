@@ -8,6 +8,7 @@ import {
   HOLIDAY_LOGO_PNG,
   HOLIDAY_LOGO_RATIO,
   LOGO_TEXT,
+  SHAPES,
   SWATCHES,
   css_background,
   css_vignette,
@@ -22,8 +23,10 @@ import {
   type design_doc,
   type design_layer,
   type logo_variant,
+  type shape_fill_kind,
+  type shape_kind,
 } from '@/lib/design/model';
-import { draw_text, ensure_font, fit_text, render_thumb } from '@/lib/design/render';
+import { draw_shape, draw_text, ensure_font, fit_text, render_thumb, shape_pad } from '@/lib/design/render';
 import { blob_url, get_doc, put_blob, put_doc, put_thumb } from '@/lib/design/store';
 import ExportDialog from '@/components/design/export-dialog';
 
@@ -67,7 +70,7 @@ export default function DesignEditor({ id, on_back }: { id: string; on_back: () 
     if (!current) return;
     let changed = false;
     const layers = current.layers.map((layer) => {
-      if (layer.kind === 'image') return layer;
+      if (layer.kind === 'image' || layer.kind === 'qr' || layer.kind === 'shape' || is_holiday_logo(layer)) return layer;
       const size = fit_text(layer);
       if (Math.abs(size.w - layer.w) < 0.5 && Math.abs(size.h - layer.h) < 0.5) return layer;
       changed = true;
@@ -85,7 +88,9 @@ export default function DesignEditor({ id, on_back }: { id: string; on_back: () 
           set_missing(true);
           return;
         }
-        await Promise.all(found.layers.filter((layer) => layer.kind !== 'image').map(ensure_font));
+        await Promise.all(
+          found.layers.filter((layer) => layer.kind === 'text' || layer.kind === 'logo').map(ensure_font),
+        );
         if (!live) return;
         commit(found);
         refit_all();
@@ -186,7 +191,9 @@ export default function DesignEditor({ id, on_back }: { id: string; on_back: () 
       layers: current.layers.map((layer) => {
         if (layer.id !== layer_id) return layer;
         const next = { ...layer, ...(typeof partial === 'function' ? partial(layer) : partial) };
-        return next.kind === 'image' || next.kind === 'qr' || is_holiday_logo(next) ? next : { ...next, ...fit_text(next) };
+        return next.kind === 'image' || next.kind === 'qr' || next.kind === 'shape' || is_holiday_logo(next)
+          ? next
+          : { ...next, ...fit_text(next) };
       }),
     });
   }
@@ -200,7 +207,10 @@ export default function DesignEditor({ id, on_back }: { id: string; on_back: () 
   function add_layer(layer: design_layer, center: { x: number; y: number }) {
     const current = doc_ref.current;
     if (!current) return;
-    const sized = layer.kind === 'image' || layer.kind === 'qr' || is_holiday_logo(layer) ? layer : { ...layer, ...fit_text(layer) };
+    const sized =
+      layer.kind === 'image' || layer.kind === 'qr' || layer.kind === 'shape' || is_holiday_logo(layer)
+        ? layer
+        : { ...layer, ...fit_text(layer) };
     const placed = { ...sized, x: Math.round(center.x - sized.w / 2), y: Math.round(center.y - sized.h / 2) };
     remember();
     commit({ ...current, layers: [...current.layers, placed] });
@@ -256,6 +266,54 @@ export default function DesignEditor({ id, on_back }: { id: string; on_back: () 
       }),
       at,
     );
+  }
+
+  function add_shape(shape: shape_kind, at: { x: number; y: number }) {
+    const current = doc_ref.current;
+    if (!current) return;
+    const side = Math.round(Math.min(current.w, current.h) * 0.3);
+    add_layer(
+      make_layer({
+        kind: 'shape',
+        shape,
+        shape_radius: shape === 'rect' ? 24 : 0,
+        shape_fill: 'solid',
+        color: '#FF6B6B',
+        shape_fill_b: '#F04E45',
+        shape_fill_angle: 180,
+        shape_pattern_scale: 1,
+        shape_stroke_width: 0,
+        shape_stroke_color: '#20181B',
+        shape_shadow_on: false,
+        shape_shadow_color: '#000000',
+        shape_shadow_opacity: 0.35,
+        shape_shadow_blur: 24,
+        shape_shadow_x: 0,
+        shape_shadow_y: 12,
+        shape_inner_shadow_on: false,
+        shape_inner_shadow_color: '#000000',
+        shape_inner_shadow_opacity: 0.35,
+        shape_inner_shadow_blur: 24,
+        shape_inner_shadow_x: 0,
+        shape_inner_shadow_y: 10,
+        w: side,
+        h: side,
+      }),
+      at,
+    );
+  }
+
+  async function set_shape_pattern(layer_id: string, file: File) {
+    try {
+      const bmp = await createImageBitmap(file);
+      bmp.close();
+    } catch {
+      set_note('эта картинка не читается — нужен PNG, JPEG или WebP');
+      return;
+    }
+    const blob = await put_blob(file);
+    remember();
+    patch_layer(layer_id, { shape_fill: 'pattern', blob });
   }
 
   async function image_layer(file: File) {
@@ -429,7 +487,7 @@ export default function DesignEditor({ id, on_back }: { id: string; on_back: () 
       const dy = (ev.clientY - start.y) / z;
       const lx = dx * cos + dy * sin;
       const ly = -dx * sin + dy * cos;
-      if (origin.kind === 'image') {
+      if (origin.kind === 'image' || origin.kind === 'shape') {
         let w = Math.max(8, origin.w + sx * lx);
         let h = Math.max(8, origin.h + sy * ly);
         if (corner && !ev.shiftKey) {
@@ -828,8 +886,10 @@ export default function DesignEditor({ id, on_back }: { id: string; on_back: () 
           on_add_text={() => add_text(menu.at)}
           on_add_logo={() => add_logo(menu.at)}
           on_add_qr={() => add_qr(menu.at)}
+          on_add_shape={(shape) => add_shape(shape, menu.at)}
           on_add_image={() => pick_file((file) => void add_image(file, menu.at))}
           on_replace={() => menu_layer && pick_file((file) => void replace_image(menu_layer.id, file))}
+          on_upload_pattern={() => menu_layer && pick_file((file) => void set_shape_pattern(menu_layer.id, file))}
           on_duplicate={() => menu_layer && duplicate_layer(menu_layer.id)}
           on_remove={() => menu_layer && remove_layer(menu_layer.id)}
           on_order={(dir) => {
@@ -944,6 +1004,8 @@ function LayerView({
     >
       {layer.kind === 'image' ? (
         <BlobImage id={layer.blob} />
+      ) : layer.kind === 'shape' ? (
+        <ShapeCanvas layer={layer} zoom={zoom} />
       ) : layer.kind === 'qr' ? (
         <QrImage text={layer.text} color={layer.color} bg={layer.qr_bg ?? '#FFFFFF'} />
       ) : is_holiday_logo(layer) ? (
@@ -958,6 +1020,57 @@ function LayerView({
         <TextCanvas layer={layer} zoom={zoom} font_tick={font_tick} />
       )}
     </div>
+  );
+}
+
+function ShapeCanvas({ layer, zoom }: { layer: design_layer; zoom: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [pattern_img, set_pattern_img] = useState<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    if (layer.shape_fill !== 'pattern' || !layer.blob) {
+      set_pattern_img(null);
+      return;
+    }
+    let live = true;
+    void blob_url(layer.blob).then((url) => {
+      if (!live || !url) return;
+      const img = new Image();
+      img.onload = () => {
+        if (live) set_pattern_img(img);
+      };
+      img.src = url;
+    });
+    return () => {
+      live = false;
+    };
+  }, [layer.shape_fill, layer.blob]);
+
+  const pad = shape_pad(layer);
+
+  useLayoutEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const scale = Math.max(0.25, Math.min(2, zoom * dpr));
+    const total_w = layer.w + pad * 2;
+    const total_h = layer.h + pad * 2;
+    canvas.width = Math.max(1, Math.round(total_w * scale));
+    canvas.height = Math.max(1, Math.round(total_h * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.clearRect(0, 0, total_w, total_h);
+    ctx.translate(pad, pad);
+    draw_shape(ctx, layer, pattern_img);
+  }, [layer, zoom, pad, pattern_img]);
+
+  return (
+    <canvas
+      ref={ref}
+      className="pointer-events-none absolute select-none"
+      style={{ left: -pad, top: -pad, width: layer.w + pad * 2, height: layer.h + pad * 2 }}
+    />
   );
 }
 
@@ -1102,7 +1215,7 @@ function Selection({
   const w = layer.w * zoom;
   const h = layer.h * zoom;
   const handles: handle[] =
-    layer.kind === 'image'
+    layer.kind === 'image' || layer.kind === 'shape'
       ? ['nw', 'ne', 'sw', 'se', 'n', 's', 'e', 'w']
       : layer.kind === 'text'
         ? ['nw', 'ne', 'sw', 'se', 'e', 'w']
@@ -1245,7 +1358,15 @@ function LayersPanel({
               } ${selected === layer.id ? 'bg-[#0039A6]/10' : 'hover:bg-neutral-50'} ${layer.hidden ? 'opacity-40' : ''}`}
             >
               <span className="w-4 shrink-0 text-center text-[11px] text-neutral-500">
-                {layer.kind === 'image' ? '▣' : layer.kind === 'logo' ? 'Y' : layer.kind === 'qr' ? '⊞' : 'T'}
+                {layer.kind === 'image'
+                  ? '▣'
+                  : layer.kind === 'logo'
+                    ? 'Y'
+                    : layer.kind === 'qr'
+                      ? '⊞'
+                      : layer.kind === 'shape'
+                        ? (SHAPES.find((s) => s.id === layer.shape)?.icon ?? '●')
+                        : 'T'}
               </span>
               {renaming === layer.id ? (
                 <input
@@ -1317,8 +1438,10 @@ function ContextMenu({
   on_add_text,
   on_add_logo,
   on_add_qr,
+  on_add_shape,
   on_add_image,
   on_replace,
+  on_upload_pattern,
   on_duplicate,
   on_remove,
   on_order,
@@ -1335,8 +1458,10 @@ function ContextMenu({
   on_add_text: () => void;
   on_add_logo: () => void;
   on_add_qr: () => void;
+  on_add_shape: (shape: shape_kind) => void;
   on_add_image: () => void;
   on_replace: () => void;
+  on_upload_pattern: () => void;
   on_duplicate: () => void;
   on_remove: () => void;
   on_order: (dir: number) => void;
@@ -1402,6 +1527,22 @@ function ContextMenu({
               <MenuButton label="логотип" onClick={on_add_logo} />
               <MenuButton label="QR" onClick={on_add_qr} />
             </div>
+            <Section title="фигура">
+              <div className="grid grid-cols-3 gap-1">
+                {SHAPES.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => on_add_shape(s.id)}
+                    title={s.label}
+                    className="flex items-center justify-center gap-1 bg-neutral-100 px-1.5 py-1.5 text-[11px] text-[#20181b] hover:bg-neutral-200"
+                  >
+                    <span>{s.icon}</span>
+                    <span className="truncate">{s.label}</span>
+                  </button>
+                ))}
+              </div>
+            </Section>
             <Section title="фон">
               <Segmented
                 value={doc.bg.kind}
@@ -1482,6 +1623,224 @@ function ContextMenu({
                 </button>
               ))}
             </div>
+          </>
+        ) : null}
+
+        {layer?.kind === 'shape' ? (
+          <>
+            <Section title="фигура">
+              <div className="grid grid-cols-3 gap-1">
+                {SHAPES.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => edit({ shape: s.id })}
+                    title={s.label}
+                    className={`flex items-center justify-center gap-1 px-1.5 py-1 text-[11px] ${
+                      (layer.shape ?? 'circle') === s.id
+                        ? 'bg-[#20181b] text-white'
+                        : 'bg-neutral-100 text-[#20181b] hover:bg-neutral-200'
+                    }`}
+                  >
+                    <span>{s.icon}</span>
+                    <span className="truncate">{s.label}</span>
+                  </button>
+                ))}
+              </div>
+              {(layer.shape ?? 'circle') === 'rect' ? (
+                <Slider
+                  label="скругление"
+                  value={Math.round(layer.shape_radius ?? 0)}
+                  min={0}
+                  max={Math.round(Math.min(layer.w, layer.h) / 2)}
+                  suffix="px"
+                  onChange={(shape_radius) => edit({ shape_radius })}
+                />
+              ) : null}
+            </Section>
+
+            <Section title="заливка">
+              <Segmented<shape_fill_kind>
+                value={layer.shape_fill ?? 'solid'}
+                options={[
+                  ['none', 'нет'],
+                  ['solid', 'цвет'],
+                  ['linear', 'лин.'],
+                  ['radial', 'рад.'],
+                  ['pattern', 'паттерн'],
+                ]}
+                onChange={(shape_fill) => edit({ shape_fill })}
+              />
+              {(layer.shape_fill ?? 'solid') === 'solid' ? (
+                <ColorRow label="цвет" value={layer.color} onChange={(color) => edit({ color })} />
+              ) : null}
+              {layer.shape_fill === 'linear' || layer.shape_fill === 'radial' ? (
+                <>
+                  <ColorRow label="первый цвет" value={layer.color} onChange={(color) => edit({ color })} />
+                  <ColorRow
+                    label="второй цвет"
+                    value={layer.shape_fill_b || '#F04E45'}
+                    onChange={(shape_fill_b) => edit({ shape_fill_b })}
+                  />
+                  <button
+                    type="button"
+                    className="self-start text-[11px] text-neutral-500"
+                    onClick={() => edit({ color: layer.shape_fill_b || '#F04E45', shape_fill_b: layer.color })}
+                  >
+                    поменять местами
+                  </button>
+                  {layer.shape_fill === 'linear' ? (
+                    <Slider
+                      label="угол"
+                      value={layer.shape_fill_angle ?? 180}
+                      min={0}
+                      max={360}
+                      step={5}
+                      suffix="°"
+                      onChange={(shape_fill_angle) => edit({ shape_fill_angle })}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+              {layer.shape_fill === 'pattern' ? (
+                <>
+                  <MenuButton label={layer.blob ? 'заменить паттерн' : 'загрузить паттерн'} onClick={on_upload_pattern} />
+                  <Slider
+                    label="масштаб"
+                    value={Math.round((layer.shape_pattern_scale ?? 1) * 100)}
+                    min={10}
+                    max={300}
+                    step={5}
+                    suffix="%"
+                    onChange={(v) => edit({ shape_pattern_scale: v / 100 })}
+                  />
+                </>
+              ) : null}
+            </Section>
+
+            <Section title="обводка">
+              <Slider
+                label="толщина"
+                value={Math.round(layer.shape_stroke_width ?? 0)}
+                min={0}
+                max={100}
+                suffix="px"
+                onChange={(shape_stroke_width) => edit({ shape_stroke_width })}
+              />
+              {(layer.shape_stroke_width ?? 0) > 0 ? (
+                <ColorRow
+                  label="цвет обводки"
+                  value={layer.shape_stroke_color || '#20181B'}
+                  onChange={(shape_stroke_color) => edit({ shape_stroke_color })}
+                />
+              ) : null}
+            </Section>
+
+            <Section title="внешняя тень">
+              <label className="flex cursor-pointer items-center justify-between gap-2 text-[11px] text-neutral-600">
+                <span>включить</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(layer.shape_shadow_on)}
+                  onChange={(e) => edit({ shape_shadow_on: e.target.checked })}
+                  className="accent-[#20181b]"
+                />
+              </label>
+              {layer.shape_shadow_on ? (
+                <>
+                  <ColorRow
+                    label="цвет"
+                    value={layer.shape_shadow_color || '#000000'}
+                    onChange={(shape_shadow_color) => edit({ shape_shadow_color })}
+                  />
+                  <Slider
+                    label="сила"
+                    value={Math.round((layer.shape_shadow_opacity ?? 0.35) * 100)}
+                    min={0}
+                    max={100}
+                    suffix="%"
+                    onChange={(v) => edit({ shape_shadow_opacity: v / 100 })}
+                  />
+                  <Slider
+                    label="размытие"
+                    value={Math.round(layer.shape_shadow_blur ?? 24)}
+                    min={0}
+                    max={150}
+                    suffix="px"
+                    onChange={(shape_shadow_blur) => edit({ shape_shadow_blur })}
+                  />
+                  <Slider
+                    label="смещение X"
+                    value={Math.round(layer.shape_shadow_x ?? 0)}
+                    min={-100}
+                    max={100}
+                    suffix="px"
+                    onChange={(shape_shadow_x) => edit({ shape_shadow_x })}
+                  />
+                  <Slider
+                    label="смещение Y"
+                    value={Math.round(layer.shape_shadow_y ?? 12)}
+                    min={-100}
+                    max={100}
+                    suffix="px"
+                    onChange={(shape_shadow_y) => edit({ shape_shadow_y })}
+                  />
+                </>
+              ) : null}
+            </Section>
+
+            <Section title="внутренняя тень">
+              <label className="flex cursor-pointer items-center justify-between gap-2 text-[11px] text-neutral-600">
+                <span>включить</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(layer.shape_inner_shadow_on)}
+                  onChange={(e) => edit({ shape_inner_shadow_on: e.target.checked })}
+                  className="accent-[#20181b]"
+                />
+              </label>
+              {layer.shape_inner_shadow_on ? (
+                <>
+                  <ColorRow
+                    label="цвет"
+                    value={layer.shape_inner_shadow_color || '#000000'}
+                    onChange={(shape_inner_shadow_color) => edit({ shape_inner_shadow_color })}
+                  />
+                  <Slider
+                    label="сила"
+                    value={Math.round((layer.shape_inner_shadow_opacity ?? 0.35) * 100)}
+                    min={0}
+                    max={100}
+                    suffix="%"
+                    onChange={(v) => edit({ shape_inner_shadow_opacity: v / 100 })}
+                  />
+                  <Slider
+                    label="размытие"
+                    value={Math.round(layer.shape_inner_shadow_blur ?? 24)}
+                    min={0}
+                    max={150}
+                    suffix="px"
+                    onChange={(shape_inner_shadow_blur) => edit({ shape_inner_shadow_blur })}
+                  />
+                  <Slider
+                    label="смещение X"
+                    value={Math.round(layer.shape_inner_shadow_x ?? 0)}
+                    min={-100}
+                    max={100}
+                    suffix="px"
+                    onChange={(shape_inner_shadow_x) => edit({ shape_inner_shadow_x })}
+                  />
+                  <Slider
+                    label="смещение Y"
+                    value={Math.round(layer.shape_inner_shadow_y ?? 10)}
+                    min={-100}
+                    max={100}
+                    suffix="px"
+                    onChange={(shape_inner_shadow_y) => edit({ shape_inner_shadow_y })}
+                  />
+                </>
+              ) : null}
+            </Section>
           </>
         ) : null}
 

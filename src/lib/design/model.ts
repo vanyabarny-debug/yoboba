@@ -1,7 +1,9 @@
 /** макет как документ в фотошопе: размер в пикселях, слои снизу вверх */
 
 export type design_mode = 'rgb' | 'cmyk';
-export type design_kind = 'text' | 'logo' | 'image' | 'qr';
+export type design_kind = 'text' | 'logo' | 'image' | 'qr' | 'shape';
+export type shape_kind = 'rect' | 'circle' | 'triangle' | 'star' | 'diamond' | 'hexagon';
+export type shape_fill_kind = 'none' | 'solid' | 'linear' | 'radial' | 'pattern';
 export type logo_variant = 'default' | 'holiday' | 'holiday_gif';
 export type design_align = 'left' | 'center' | 'right';
 export type text_mode = 'line' | 'box';
@@ -45,6 +47,36 @@ export type design_layer = {
   logo_variant?: logo_variant;
   /** фон QR-кода (по умолчанию белый, #00000000 — прозрачный) */
   qr_bg?: string;
+  /** тип геометрической фигуры */
+  shape?: shape_kind;
+  /** скругление углов прямоугольника (px) */
+  shape_radius?: number;
+  /** тип заливки фигуры */
+  shape_fill?: shape_fill_kind;
+  /** второй цвет для градиента фигуры */
+  shape_fill_b?: string;
+  /** угол линейного градиента фигуры */
+  shape_fill_angle?: number;
+  /** масштаб паттерна (1 = 100%) */
+  shape_pattern_scale?: number;
+  /** толщина обводки (px, 0 — без обводки) */
+  shape_stroke_width?: number;
+  /** цвет обводки */
+  shape_stroke_color?: string;
+  /** внешняя тень */
+  shape_shadow_on?: boolean;
+  shape_shadow_color?: string;
+  shape_shadow_opacity?: number;
+  shape_shadow_blur?: number;
+  shape_shadow_x?: number;
+  shape_shadow_y?: number;
+  /** внутренняя тень */
+  shape_inner_shadow_on?: boolean;
+  shape_inner_shadow_color?: string;
+  shape_inner_shadow_opacity?: number;
+  shape_inner_shadow_blur?: number;
+  shape_inner_shadow_x?: number;
+  shape_inner_shadow_y?: number;
   blob: string;
 };
 
@@ -150,6 +182,15 @@ export const FONTS_HREF =
 
 export const EXTRA_FONTS_HREF = '/fonts/extra-fonts.css';
 
+export const SHAPES: { id: shape_kind; label: string; icon: string }[] = [
+  { id: 'circle', label: 'круг', icon: '●' },
+  { id: 'rect', label: 'прямоугольник', icon: '■' },
+  { id: 'triangle', label: 'треугольник', icon: '▲' },
+  { id: 'star', label: 'звезда', icon: '★' },
+  { id: 'diamond', label: 'ромб', icon: '◆' },
+  { id: 'hexagon', label: 'шестиугольник', icon: '⬢' },
+];
+
 export const SWATCHES = ['#FF6B6B', '#F04E45', '#0039A6', '#20181B', '#FFFFFF', '#FFF7EC'];
 
 export const LOGO_TEXT = 'yomoyo';
@@ -230,6 +271,8 @@ export function layer_label(layer: design_layer) {
   if (layer.name) return layer.name;
   if (layer.kind === 'logo') return 'логотип';
   if (layer.kind === 'image') return 'картинка';
+  if (layer.kind === 'qr') return 'QR-код';
+  if (layer.kind === 'shape') return SHAPES.find((s) => s.id === layer.shape)?.label ?? 'фигура';
   const first = layer.text.split('\n')[0].trim();
   return first ? first.slice(0, 28) : 'текст';
 }
@@ -240,7 +283,9 @@ export function size_label(doc: Pick<design_doc, 'w' | 'h' | 'print'>) {
 }
 
 export function blob_ids(doc: design_doc) {
-  return doc.layers.filter((layer) => layer.kind === 'image' && layer.blob).map((layer) => layer.blob);
+  return doc.layers
+    .filter((layer) => (layer.kind === 'image' || layer.kind === 'shape') && layer.blob)
+    .map((layer) => layer.blob);
 }
 
 export function css_background(bg: design_bg) {
