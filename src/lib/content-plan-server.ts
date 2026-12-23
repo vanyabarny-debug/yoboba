@@ -406,11 +406,31 @@ async function fetch_text(url: string, ms = 5000) {
 }
 
 /** короткие ссылки → полные, название и обложка там, где площадка отдаёт их без ключа */
+function extract_meta(html: string, names: string[]): string {
+  for (const name of names) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re1 = new RegExp(`<meta[^>]+(?:property|name)=["']${escaped}["'][^>]+content=["']([^"']+)["']`, 'i');
+    const re2 = new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${escaped}["']`, 'i');
+    const m = html.match(re1) || html.match(re2);
+    if (m?.[1]) return m[1].replace(/&amp;/g, '&').trim();
+  }
+  return '';
+}
+
 export async function resolve_link(url: string): Promise<{ url: string; title: string; thumb: string }> {
   let full = url;
-  if (/\/\/(vm|vt)\.tiktok\.com\//i.test(url) || /tiktok\.com\/t\//i.test(url)) {
+  const is_short =
+    /\/\/(vm|vt)\.tiktok\.com\//i.test(url) ||
+    /tiktok\.com\/t\//i.test(url) ||
+    /\/\/pin\.it\//i.test(url);
+  let prefetched_html = '';
+  if (is_short) {
     const hit = await fetch_text(url);
     if (hit?.url) full = hit.url.split('?')[0];
+    if (hit?.text) prefetched_html = hit.text;
+  }
+  if (/^https?:\/\/i\.pinimg\.com\//i.test(full) || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(full)) {
+    return { url: full, title: '', thumb: full };
   }
   const platform = detect_platform(full);
   const oembed =
@@ -432,6 +452,19 @@ export async function resolve_link(url: string): Promise<{ url: string; title: s
     }
   }
   if (platform === 'youtube' && !thumb && youtube_id(full)) thumb = `https://i.ytimg.com/vi/${youtube_id(full)}/hqdefault.jpg`;
+  if (!thumb) {
+    const html = prefetched_html || (await fetch_text(full))?.text || '';
+    if (html) {
+      thumb = extract_meta(html, ['og:image:secure_url', 'og:image', 'twitter:image', 'twitter:image:src']);
+      if (!thumb && /pinterest\./i.test(full)) {
+        const pin_img = html.match(/https:\/\/i\.pinimg\.com\/(?:originals|736x|564x|474x)\/[^\s"'<>\\]+\.(?:jpg|jpeg|png|webp)/i);
+        if (pin_img?.[0]) thumb = pin_img[0];
+      }
+      if (!title) {
+        title = extract_meta(html, ['og:title', 'twitter:title']).slice(0, 140);
+      }
+    }
+  }
   return { url: full, title, thumb };
 }
 

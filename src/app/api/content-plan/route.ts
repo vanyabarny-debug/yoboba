@@ -237,7 +237,8 @@ export async function POST(request: Request) {
     const link = clean_url(String(input.url || ''));
     if (!entry && link) {
       const meta = await resolve_link(link);
-      entry = parse_inspo({ id: `link:${meta.url}`, source: 'link', url: meta.url, image: meta.thumb, title: meta.title });
+      const src = /pinterest\.|pin\.it/i.test(meta.url) ? 'pinterest' : 'link';
+      entry = parse_inspo({ id: `link:${meta.url}`, source: src, url: meta.url, image: meta.thumb, title: meta.title });
     }
     if (!entry) return NextResponse.json({ error: 'нужна ссылка' }, { status: 400 });
     const pool = await update_board((board) => {
