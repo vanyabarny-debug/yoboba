@@ -6,17 +6,21 @@ import ContentBoard from '@/components/content/content-board';
 import ContentIdeas, { ideas_tab, useIdeasNudge } from '@/components/content/content-ideas';
 import ContentPool from '@/components/content/content-pool';
 import ContentStats from '@/components/content/content-stats';
+import DesignEditor from '@/components/design/design-editor';
+import DesignHome from '@/components/design/design-home';
 import ClearCacheButton from '@/components/clear-cache-button';
 import { clear_session } from '@/lib/demo-auth';
+import { EXTRA_FONTS_HREF, FONTS_HREF } from '@/lib/design/model';
 import type { seller_access } from '@/lib/seller-access';
 
-type pane = 'content' | 'ideas' | 'pool' | 'stats';
+type pane = 'content' | 'ideas' | 'pool' | 'layouts' | 'brandbook' | 'stats';
 
 export default function SellerContentPage() {
   const router = useRouter();
   const [name, set_name] = useState('');
   const [rights, set_rights] = useState<seller_access | null>(null);
   const [pane, set_pane] = useState<pane>('content');
+  const [doc_id, set_doc_id] = useState<string | null>(null);
   const [settings_open, set_settings_open] = useState(false);
   const nudge = useIdeasNudge(pane === 'ideas');
 
@@ -35,7 +39,7 @@ export default function SellerContentPage() {
         }
         set_rights(body.access);
         const want = new URLSearchParams(window.location.search).get('pane');
-        if (want === 'ideas' || want === 'pool' || want === 'stats') set_pane(want);
+        if (want === 'ideas' || want === 'pool' || want === 'layouts' || want === 'brandbook' || want === 'stats') set_pane(want);
       })
       .catch(() => {});
   }, [router]);
@@ -61,6 +65,9 @@ export default function SellerContentPage() {
 
   return (
     <div className="flex h-[calc(100dvh-var(--safe-top)-var(--safe-bottom))] min-h-0 flex-col bg-page">
+      <link rel="stylesheet" href={FONTS_HREF} precedence="default" />
+      <link rel="stylesheet" href={EXTRA_FONTS_HREF} precedence="default" />
+      {doc_id ? null : (
       <header className="shrink-0 px-4 pt-3 pb-1">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
           <div className="flex min-w-0 items-baseline gap-2">
@@ -95,14 +102,17 @@ export default function SellerContentPage() {
           </div>
         </div>
         {rights ? (
-          <nav className="mx-auto mt-2 flex max-w-5xl gap-1">
+          <nav className="mx-auto mt-2 flex max-w-5xl gap-1 overflow-x-auto [scrollbar-width:none]">
             {tab('content', 'контент')}
             {tab('ideas', 'идеи')}
             {tab('pool', 'гора')}
+            {tab('layouts', 'макеты')}
+            {tab('brandbook', 'брендбук')}
             {tab('stats', 'аналитика')}
           </nav>
         ) : null}
       </header>
+      )}
       {settings_open ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4" onClick={() => set_settings_open(false)}>
           <div
@@ -124,6 +134,27 @@ export default function SellerContentPage() {
           </div>
         </div>
       ) : null}
+      {doc_id ? (
+        <DesignEditor key={doc_id} id={doc_id} on_back={() => set_doc_id(null)} />
+      ) : pane === 'layouts' ? (
+        <DesignHome on_open={(id) => set_doc_id(id)} />
+      ) : pane === 'brandbook' ? (
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <iframe
+            src="/admin/designer/index.html"
+            title="брендбук"
+            className="h-full w-full border-0 bg-white"
+            onLoad={(e) => {
+              const doc = e.currentTarget.contentDocument;
+              if (!doc || doc.getElementById('yo-embed')) return;
+              const style = doc.createElement('style');
+              style.id = 'yo-embed';
+              style.textContent = 'a[href="/admin"]{display:none!important}#root>div{padding-top:0!important}';
+              doc.head.appendChild(style);
+            }}
+          />
+        </div>
+      ) : (
       <main
         className={`min-h-0 flex-1 ${
           pane === 'ideas' ? 'flex flex-col px-3 pb-2 sm:px-4' : 'overflow-y-auto px-3 sm:px-4'
@@ -139,6 +170,7 @@ export default function SellerContentPage() {
           <ContentBoard />
         )}
       </main>
+      )}
     </div>
   );
 }

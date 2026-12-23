@@ -137,10 +137,16 @@ export const FONTS: { family: string; label: string; weights: number[] }[] = [
   { family: 'Caveat', label: 'Caveat · рукописный', weights: [400, 500, 600, 700] },
   { family: 'Montserrat', label: 'Montserrat', weights: [400, 500, 600, 700, 800, 900] },
   { family: 'Montserrat Alternates', label: 'Montserrat Alternates', weights: [400, 500, 600, 700, 800, 900] },
+  { family: 'Dela Gothic One', label: 'Dela Gothic One · побочный', weights: [400] },
+  { family: 'Bagel Fat One', label: 'Bagel Fat One · побочный', weights: [400] },
+  { family: 'Comic CAT', label: 'Comic CAT · побочный (жирный)', weights: [700] },
+  { family: 'Zero Cool', label: 'Zero Cool · побочный', weights: [400] },
 ];
 
 export const FONTS_HREF =
-  'https://fonts.googleapis.com/css2?family=Caveat:wght@400..700&family=Comfortaa:wght@300..700&family=Fredoka:wght@300..700&family=Montserrat:wght@400..900&family=Montserrat+Alternates:wght@400;500;600;700;800;900&family=Nunito:wght@400..900&display=swap';
+  'https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Caveat:wght@400..700&family=Comfortaa:wght@300..700&family=Dela+Gothic+One&family=Fredoka:wght@300..700&family=Montserrat:wght@400..900&family=Montserrat+Alternates:wght@400;500;600;700;800;900&family=Nunito:wght@400..900&display=swap';
+
+export const EXTRA_FONTS_HREF = '/fonts/extra-fonts.css';
 
 export const SWATCHES = ['#FF6B6B', '#F04E45', '#0039A6', '#20181B', '#FFFFFF', '#FFF7EC'];
 

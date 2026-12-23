@@ -8,7 +8,7 @@ import ContentPool from '@/components/content/content-pool';
 import ContentStats from '@/components/content/content-stats';
 import DesignEditor from '@/components/design/design-editor';
 import DesignHome from '@/components/design/design-home';
-import { FONTS_HREF } from '@/lib/design/model';
+import { EXTRA_FONTS_HREF, FONTS_HREF } from '@/lib/design/model';
 
 export default function DesignApp() {
   const params = useSearchParams();
@@ -31,6 +31,7 @@ export default function DesignApp() {
   return (
     <>
       <link rel="stylesheet" href={FONTS_HREF} precedence="default" />
+      <link rel="stylesheet" href={EXTRA_FONTS_HREF} precedence="default" />
       {doc ? null : (
         <nav className="flex shrink-0 gap-1 overflow-x-auto px-4 py-2 text-sm [scrollbar-width:none]">
           <Link href={pathname} className={tab(!layouts && !stats && !brandbook && !ideas && !pool)}>

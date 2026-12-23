@@ -1063,6 +1063,8 @@ function TextEditor({
         transform: `rotate(${layer.rotation}deg)`,
         transformOrigin: `${layer.w / 2}px ${layer.h / 2}px`,
         fontFamily: font_stack(layer.font),
+        WebkitTextStroke: layer.font === 'Comic CAT' ? '0.035em currentColor' : undefined,
+        paintOrder: layer.font === 'Comic CAT' ? 'stroke fill' : undefined,
         fontWeight: layer.weight,
         fontSize: layer.size,
         lineHeight: layer.line_height,

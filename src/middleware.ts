@@ -91,7 +91,9 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/study', request.url));
   }
 
-  const is_admin_route = path.startsWith('/admin');
+  const is_brandbook_asset =
+    path === '/admin/designer/index.html' || path.startsWith('/admin/designer/assets/');
+  const is_admin_route = path.startsWith('/admin') && !is_brandbook_asset;
   const is_barista_route = path.startsWith('/barista');
   const is_seller_route = path.startsWith('/seller');
   const is_staff_area = is_admin_route || is_barista_route || is_seller_route;

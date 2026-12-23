@@ -1,0 +1,15 @@
+@font-face {
+  font-family: 'Comic CAT';
+  src: url('/fonts/ComicCAT.otf') format('opentype');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Zero Cool';
+  src: url('/fonts/ZeroCool.ttf') format('truetype');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}

@@ -122,14 +122,23 @@ export function draw_text(ctx: CanvasRenderingContext2D, layer: design_layer) {
     const lw = box.widths[index];
     const x = layer.align === 'center' ? (layer.w - lw) / 2 : layer.align === 'right' ? layer.w - lw : 0;
     const y = index * box.line_h + (box.line_h - (box.ascent + box.descent)) / 2 + box.ascent;
+    const bold_comic = layer.font === 'Comic CAT';
+    if (bold_comic) {
+      ctx.strokeStyle = layer.color;
+      ctx.lineWidth = Math.max(1, layer.size * 0.035);
+      ctx.lineJoin = 'round';
+    }
     if (!box.tracking_px) {
+      if (bold_comic) ctx.strokeText(line, x, y);
       ctx.fillText(line, x, y);
       return;
     }
     let prefix = '';
     let n = 0;
     for (const ch of line) {
-      ctx.fillText(ch, x + ctx.measureText(prefix).width + n * box.tracking_px, y);
+      const cx = x + ctx.measureText(prefix).width + n * box.tracking_px;
+      if (bold_comic) ctx.strokeText(ch, cx, y);
+      ctx.fillText(ch, cx, y);
       prefix += ch;
       n += 1;
     }

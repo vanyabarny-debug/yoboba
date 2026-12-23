@@ -6,11 +6,74 @@
     <title>yomoyo · Brand Designer</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Comfortaa:wght@400;500;600;700&family=Fredoka:wght@400;500;600;700&family=Montserrat:wght@500;600;700;800;900&family=Montserrat+Alternates:wght@500;600;700;800;900&family=Nunito:wght@400..800&display=swap" rel="stylesheet" crossorigin="anonymous">
+    <link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Caveat:wght@500;600;700&family=Comfortaa:wght@400;500;600;700&family=Dela+Gothic+One&family=Fredoka:wght@400;500;600;700&family=Montserrat:wght@500;600;700;800;900&family=Montserrat+Alternates:wght@500;600;700;800;900&family=Nunito:wght@400..800&display=swap" rel="stylesheet" crossorigin="anonymous">
+    <link rel="stylesheet" href="/fonts/extra-fonts.css">
     <script type="module" crossorigin src="/admin/designer/assets/index-DryAC7sJ.js"></script>
     <link rel="stylesheet" crossorigin href="/admin/designer/assets/index-CzCr-Jo9.css">
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        const FONTS = [
+          {
+            name: 'Dela Gothic One',
+            note: 'Кириллический · мощные акцентные заголовки и афиши',
+            sample: 'БАБЛ-ТИ И КОФЕ В КИМРАХ',
+            css: "font-family:'Dela Gothic One',system-ui,sans-serif;font-weight:400;letter-spacing:0.01em;",
+          },
+          {
+            name: 'Bagel Fat One',
+            note: 'Кириллический · пухлый игровой шрифт для акций и стикеров',
+            sample: 'СВЕЖИЕ ШАРИКИ ТАПИОКИ',
+            css: "font-family:'Bagel Fat One',system-ui,sans-serif;font-weight:400;letter-spacing:0.01em;",
+          },
+          {
+            name: 'Comic CAT (ужирнённый)',
+            note: 'Кириллический · рукописный комиксный, использовать с ужирнением',
+            sample: 'Забегай за бабл-ти после пар!',
+            css: "font-family:'Comic CAT',system-ui,sans-serif;font-weight:700;-webkit-text-stroke:0.035em currentColor;paint-order:stroke fill;",
+          },
+          {
+            name: 'Zero Cool',
+            note: 'Кириллический · дерзкий аппликационный шрифт для постеров',
+            sample: 'МОРОЗНЫЕ ЦЕННИКИ −20%',
+            css: "font-family:'Zero Cool',system-ui,sans-serif;font-weight:400;letter-spacing:0.02em;",
+          },
+        ];
+
+        function inject() {
+          const root = document.getElementById('root');
+          if (!root || document.getElementById('yo-secondary-fonts')) return;
+          if (!root.firstElementChild) return;
+
+          const section = document.createElement('section');
+          section.id = 'yo-secondary-fonts';
+          section.style.cssText =
+            'max-width:1120px;margin:24px auto 48px;padding:24px;border-radius:24px;background:#fff;border:1px solid rgba(0,0,0,0.08);font-family:Nunito,system-ui,sans-serif;';
+          section.innerHTML =
+            '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">' +
+            '<h2 style="margin:0;font-size:20px;font-weight:800;color:#171717;">побочные шрифты</h2>' +
+            '<span style="font-size:12px;color:#737373;">доступны в макетах · кириллица</span>' +
+            '</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">' +
+            FONTS.map(
+              (f) =>
+                '<div style="padding:16px 18px;border-radius:18px;background:#fafafa;border:1px solid rgba(0,0,0,0.06);">' +
+                '<div style="font-size:13px;font-weight:800;color:#171717;">' + f.name + '</div>' +
+                '<div style="font-size:11px;color:#737373;margin:3px 0 12px;">' + f.note + '</div>' +
+                '<div style="font-size:22px;line-height:1.2;color:#171717;' + f.css + '">' + f.sample + '</div>' +
+                '</div>'
+            ).join('') +
+            '</div>';
+          root.appendChild(section);
+        }
+
+        const obs = new MutationObserver(inject);
+        obs.observe(document.getElementById('root'), { childList: true, subtree: true });
+        window.addEventListener('load', inject);
+        setTimeout(inject, 400);
+      })();
+    </script>
   </body>
 </html>
