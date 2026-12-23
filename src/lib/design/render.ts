@@ -256,8 +256,10 @@ export function draw_text(
     }
   }
 
-  // 3. обводка (+ внешняя тень, если заливки нет)
-  if (stroke_w > 0) {
+  // 3. обводка: у текста — строго снаружи букв, у фигур — по контуру (как было)
+  if (stroke_w > 0 && layer.kind === 'text') {
+    draw_outer_text_stroke(ctx, layer, box, stroke_w, fill_style);
+  } else if (stroke_w > 0) {
     ctx.save();
     if (!fill_style && layer.shape_shadow_on) {
       ctx.shadowColor = rgba(layer.shape_shadow_color || '#000000', layer.shape_shadow_opacity ?? 0.35);
@@ -273,8 +275,50 @@ export function draw_text(
   }
 }
 
+/** обводка снаружи: контур удвоенной толщины минус внутренность букв, на отдельном холсте */
+function draw_outer_text_stroke(
+  ctx: CanvasRenderingContext2D,
+  layer: design_layer,
+  box: text_layout,
+  stroke_w: number,
+  fill_style: string | CanvasGradient | CanvasPattern | null,
+) {
+  const t = ctx.getTransform();
+  const k = Math.max(0.1, Math.hypot(t.a, t.b));
+  const pad = Math.ceil(stroke_w + 4);
+  const cw = Math.max(1, Math.ceil(layer.w + pad * 2));
+  const ch = Math.max(1, Math.ceil(layer.h + pad * 2));
+  const off = document.createElement('canvas');
+  off.width = Math.max(1, Math.ceil(cw * k));
+  off.height = Math.max(1, Math.ceil(ch * k));
+  const octx = off.getContext('2d');
+  if (!octx) return;
+  octx.setTransform(k, 0, 0, k, pad * k, pad * k);
+  octx.font = font_css(layer);
+  octx.textBaseline = 'alphabetic';
+  octx.textAlign = 'left';
+  octx.strokeStyle = layer.shape_stroke_color || '#20181B';
+  octx.lineWidth = stroke_w * 2;
+  octx.lineJoin = 'round';
+  each_text_run(octx, layer, box, (text, x, y) => octx.strokeText(text, x, y));
+  octx.globalCompositeOperation = 'destination-out';
+  octx.fillStyle = '#000000';
+  each_text_run(octx, layer, box, (text, x, y) => octx.fillText(text, x, y));
+
+  ctx.save();
+  if (!fill_style && layer.shape_shadow_on) {
+    ctx.shadowColor = rgba(layer.shape_shadow_color || '#000000', layer.shape_shadow_opacity ?? 0.35);
+    ctx.shadowBlur = layer.shape_shadow_blur ?? 24;
+    ctx.shadowOffsetX = layer.shape_shadow_x ?? 0;
+    ctx.shadowOffsetY = layer.shape_shadow_y ?? 12;
+  }
+  ctx.drawImage(off, -pad, -pad, cw, ch);
+  ctx.restore();
+}
+
 export function shape_pad(layer: design_layer) {
-  const stroke = (layer.shape_stroke_width ?? 0) / 2;
+  // у текста обводка идёт наружу целиком, у фигур — пополам по контуру
+  const stroke = (layer.shape_stroke_width ?? 0) * (layer.kind === 'text' ? 1 : 0.5);
   const shadow = layer.shape_shadow_on
     ? (layer.shape_shadow_blur ?? 24) * 2 +
       Math.max(Math.abs(layer.shape_shadow_x ?? 0), Math.abs(layer.shape_shadow_y ?? 12))

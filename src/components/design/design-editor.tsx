@@ -1743,7 +1743,7 @@ function ContextMenu({
 
             <Section title="обводка">
               <Slider
-                label="толщина"
+                label={layer?.kind === 'text' ? 'толщина (снаружи)' : 'толщина'}
                 value={Math.round(layer.shape_stroke_width ?? 0)}
                 min={0}
                 max={100}

@@ -63,6 +63,8 @@ export type design_layer = {
   shape_stroke_width?: number;
   /** цвет обводки */
   shape_stroke_color?: string;
+  /** положение обводки у текста: снаружи (по умолчанию) или по центру */
+  shape_stroke_pos?: 'outside' | 'center';
   /** внешняя тень */
   shape_shadow_on?: boolean;
   shape_shadow_color?: string;
