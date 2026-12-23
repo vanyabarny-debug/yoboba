@@ -396,7 +396,7 @@ export const default_menu_items: menu_item[] = [
     hot: true,
     recommendations: ['americano', 'latte'],
   }),
-  item('latte', 'латте', 270, COFFEE_CATEGORY, `${local('coffee-cup')}?v=1`, {
+  item('latte', 'латте', 270, COFFEE_CATEGORY, `${local('coffee-open')}?v=1`, {
     composition: 'эспрессо\nмолоко\nсироп — доплата',
     volumes: [{ ml: 330, add: 0 }],
     has_toppings: true,

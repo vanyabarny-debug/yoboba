@@ -26,6 +26,7 @@ import {
   MENU_TOOLS_ID,
   MENU_WIFI,
   arrange,
+  build_basic_qr_preset,
   is_plate,
   block_label,
   clean_layout,
@@ -82,6 +83,7 @@ export default function MenuBoard({
   const [layout, set_layout] = useState<board_layout>(empty_layout);
   const [failed, set_failed] = useState(false);
   const [qr, set_qr] = useState('');
+  const [qr2, set_qr2] = useState('');
   const [k, set_k] = useState(1);
   const [drag, set_drag] = useState<drag_payload | null>(null);
   const [drop, set_drop] = useState<drop_target | null>(null);
@@ -123,9 +125,12 @@ export default function MenuBoard({
     };
   }, []);
 
+  const note_url = layout.texts?.note_url?.trim() || MENU_SITE;
+  const qr2_url = layout.texts?.qr2_url?.trim() || MENU_TEXT_DEFAULTS.qr2_url;
+
   useEffect(() => {
     let live = true;
-    QRCode.toDataURL(MENU_SITE, {
+    QRCode.toDataURL(note_url, {
       margin: 0,
       width: 512,
       color: { dark: '#20181B', light: '#FFFFFF' },
@@ -139,7 +144,25 @@ export default function MenuBoard({
     return () => {
       live = false;
     };
-  }, []);
+  }, [note_url]);
+
+  useEffect(() => {
+    let live = true;
+    QRCode.toDataURL(qr2_url, {
+      margin: 0,
+      width: 512,
+      color: { dark: '#20181B', light: '#FFFFFF' },
+    })
+      .then((url) => {
+        if (live) set_qr2(url);
+      })
+      .catch(() => {
+        if (live) set_qr2('');
+      });
+    return () => {
+      live = false;
+    };
+  }, [qr2_url]);
 
   const groups = useMemo<menu_group[] | null>(
     () => (store ? merge_menu(saved, menu_groups(store), seen) : null),
@@ -196,8 +219,9 @@ export default function MenuBoard({
     k,
     left: columns.left,
     right: columns.right,
-    qr,
-    texts,
+      qr,
+      qr2,
+      texts,
     head_gap: layout.head_gap,
     block_gap: layout.block_gap,
     scales: {
@@ -530,6 +554,7 @@ export default function MenuBoard({
                     <Block
                       block={block}
                       qr={qr}
+                      qr2={qr2}
                       texts={texts}
                       on_text={edit_text}
                       head_gap={layout.head_gap}
@@ -589,6 +614,17 @@ export default function MenuBoard({
                   связано с сайтом
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!groups) return;
+                  commit_layout(build_basic_qr_preset(groups, layout));
+                  set_toast('шаблон применён: базовое + комбо + 2 QR');
+                }}
+                className="shrink-0 bg-[#20181b] px-3 py-1.5 text-sm text-white hover:bg-neutral-800"
+              >
+                шаблон: базовое + комбо + 2 QR
+              </button>
               <div className="flex shrink-0 items-center bg-neutral-100 p-0.5 text-sm">
                 <span className="px-2 text-neutral-500">цена 650 мл:</span>
                 <button
@@ -780,6 +816,7 @@ type text_props = {
 function Block({
   block,
   qr,
+  qr2,
   texts,
   on_text,
   head_gap,
@@ -791,6 +828,7 @@ function Block({
 }: text_props & {
   block: menu_block;
   qr: string;
+  qr2: string;
   head_gap: number;
   scales: menu_scales;
   dragging_item: string | null;
@@ -834,7 +872,8 @@ function Block({
       {block.kind === 'sugar' ? <SugarBlock texts={texts} on_text={on_text} /> : null}
       {block.kind === 'extra' ? <ExtraBlock texts={texts} on_text={on_text} /> : null}
       {block.kind === 'wifi' ? <WifiBlock texts={texts} on_text={on_text} /> : null}
-      {block.kind === 'note' ? <NoteBlock qr={qr} texts={texts} on_text={on_text} /> : null}
+      {block.kind === 'note' ? <NoteBlock qr={qr} prefix="note" texts={texts} on_text={on_text} /> : null}
+      {block.kind === 'qr2' ? <NoteBlock qr={qr2} prefix="qr2" texts={texts} on_text={on_text} /> : null}
     </div>
   );
 }
@@ -1116,25 +1155,28 @@ function WifiBlock(props: text_props) {
   );
 }
 
-function NoteBlock({ qr, ...props }: text_props & { qr: string }) {
+function NoteBlock({ qr, prefix, ...props }: text_props & { qr: string; prefix: 'note' | 'qr2' }) {
+  const title_id = `${prefix}_title` as menu_text_key;
+  const body_id = `${prefix}_body` as menu_text_key;
+  const site_id = `${prefix}_site` as menu_text_key;
   return (
     <div className="flex items-center justify-between" style={{ height: sz(MENU_NOTE.h), gap: sz(24) }}>
       <div className="flex min-w-0 flex-col items-start" style={{ gap: sz(7) }}>
         <Editable
           {...props}
-          id="note_title"
+          id={title_id}
           className="leading-none"
           style={{ fontSize: sz(MENU_NOTE.title_size), fontWeight: 700 }}
         />
         <Editable
           {...props}
-          id="note_body"
+          id={body_id}
           className="leading-none"
           style={{ fontSize: sz(MENU_NOTE.body_size), color: MENU_MUTED }}
         />
         <Editable
           {...props}
-          id="note_site"
+          id={site_id}
           className="leading-none"
           style={{ fontSize: sz(MENU_NOTE.site_size), color: MENU_MUTED }}
         />

@@ -11,9 +11,10 @@ import DesignHome from '@/components/design/design-home';
 import ClearCacheButton from '@/components/clear-cache-button';
 import { clear_session } from '@/lib/demo-auth';
 import { EXTRA_FONTS_HREF, FONTS_HREF } from '@/lib/design/model';
+import StudioEditor from '@/components/studio/studio-editor';
 import type { seller_access } from '@/lib/seller-access';
 
-type pane = 'content' | 'ideas' | 'pool' | 'layouts' | 'brandbook' | 'stats';
+type pane = 'content' | 'ideas' | 'pool' | 'layouts' | 'menu' | 'brandbook' | 'stats';
 
 export default function SellerContentPage() {
   const router = useRouter();
@@ -39,7 +40,7 @@ export default function SellerContentPage() {
         }
         set_rights(body.access);
         const want = new URLSearchParams(window.location.search).get('pane');
-        if (want === 'ideas' || want === 'pool' || want === 'layouts' || want === 'brandbook' || want === 'stats') set_pane(want);
+        if (want === 'ideas' || want === 'pool' || want === 'layouts' || want === 'menu' || want === 'brandbook' || want === 'stats') set_pane(want);
       })
       .catch(() => {});
   }, [router]);
@@ -107,6 +108,7 @@ export default function SellerContentPage() {
             {tab('ideas', 'идеи')}
             {tab('pool', 'гора')}
             {tab('layouts', 'макеты')}
+            {tab('menu', 'меню')}
             {tab('brandbook', 'брендбук')}
             {tab('stats', 'аналитика')}
           </nav>
@@ -138,6 +140,10 @@ export default function SellerContentPage() {
         <DesignEditor key={doc_id} id={doc_id} on_back={() => set_doc_id(null)} />
       ) : pane === 'layouts' ? (
         <DesignHome on_open={(id) => set_doc_id(id)} />
+      ) : pane === 'menu' ? (
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <StudioEditor embedded />
+        </div>
       ) : pane === 'brandbook' ? (
         <div className="min-h-0 flex-1 overflow-hidden">
           <iframe

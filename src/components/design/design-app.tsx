@@ -8,6 +8,7 @@ import ContentPool from '@/components/content/content-pool';
 import ContentStats from '@/components/content/content-stats';
 import DesignEditor from '@/components/design/design-editor';
 import DesignHome from '@/components/design/design-home';
+import StudioEditor from '@/components/studio/studio-editor';
 import { EXTRA_FONTS_HREF, FONTS_HREF } from '@/lib/design/model';
 
 export default function DesignApp() {
@@ -17,6 +18,7 @@ export default function DesignApp() {
   const doc = params.get('doc');
   const view = params.get('view');
   const layouts = view === 'layouts';
+  const menu = view === 'menu';
   const stats = view === 'stats';
   const brandbook = view === 'brandbook';
   const ideas = view === 'ideas';
@@ -34,7 +36,7 @@ export default function DesignApp() {
       <link rel="stylesheet" href={EXTRA_FONTS_HREF} precedence="default" />
       {doc ? null : (
         <nav className="flex shrink-0 gap-1 overflow-x-auto px-4 py-2 text-sm [scrollbar-width:none]">
-          <Link href={pathname} className={tab(!layouts && !stats && !brandbook && !ideas && !pool)}>
+          <Link href={pathname} className={tab(!layouts && !menu && !stats && !brandbook && !ideas && !pool)}>
             план
           </Link>
           <Link href={`${pathname}?view=ideas`} className={ideas_tab(ideas, nudge)}>
@@ -45,6 +47,9 @@ export default function DesignApp() {
           </Link>
           <Link href={`${pathname}?view=layouts`} className={tab(layouts)}>
             макеты
+          </Link>
+          <Link href={`${pathname}?view=menu`} className={tab(menu)}>
+            меню
           </Link>
           <Link href={`${pathname}?view=brandbook`} className={tab(brandbook)}>
             брендбук
@@ -58,6 +63,10 @@ export default function DesignApp() {
         <DesignEditor key={doc} id={doc} on_back={() => router.push(`${pathname}?view=layouts`)} />
       ) : layouts ? (
         <DesignHome on_open={(id) => router.push(`${pathname}?doc=${encodeURIComponent(id)}`)} />
+      ) : menu ? (
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <StudioEditor embedded />
+        </div>
       ) : brandbook ? (
         <div className="min-h-0 flex-1 overflow-hidden">
           <iframe

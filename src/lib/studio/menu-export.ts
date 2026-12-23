@@ -30,6 +30,7 @@ export async function download_menu_png(format: studio_format, paint: menu_paint
   const blocks = [...paint.left, ...paint.right];
   const images = await load_images(blocks.flatMap((block) => (block.kind === 'group' ? [block.group] : [])));
   const qr = paint.qr ? await load_image(paint.qr) : null;
+  const qr2 = paint.qr2 ? await load_image(paint.qr2) : null;
   const canvas = document.createElement('canvas');
   canvas.width = format.w;
   canvas.height = format.h;
@@ -43,6 +44,7 @@ export async function download_menu_png(format: studio_format, paint: menu_paint
     k: paint.k,
     images,
     qr,
+    qr2,
     texts: paint.texts,
     head_gap: paint.head_gap,
     block_gap: paint.block_gap,
@@ -66,6 +68,7 @@ type paint_ctx = {
   k: number;
   images: Map<string, HTMLImageElement | null>;
   qr: HTMLImageElement | null;
+  qr2: HTMLImageElement | null;
   texts: menu_texts;
   head_gap: number;
   block_gap: number;
@@ -88,6 +91,13 @@ function draw_column(ctx: CanvasRenderingContext2D, blocks: menu_block[], x: num
     else if (block.kind === 'sugar') y = draw_sugar(ctx, x, y, width, plate_k, texts);
     else if (block.kind === 'extra') y = draw_extra(ctx, x, y, width, plate_k, texts);
     else if (block.kind === 'wifi') y = draw_wifi(ctx, x, y, width, plate_k, texts);
+    else if (block.kind === 'qr2')
+      y = draw_note(ctx, x, y, width, k, p.qr2, {
+        ...texts,
+        note_title: texts.qr2_title,
+        note_body: texts.qr2_body,
+        note_site: texts.qr2_site,
+      });
     else y = draw_note(ctx, x, y, width, k, qr, texts);
   });
 }

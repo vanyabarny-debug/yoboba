@@ -24,7 +24,7 @@ export const MENU_LOGO = { h: 120, size: 104 };
 export const MENU_CARD = { pad: 28, radius: 28, title: 30, border: 3 };
 export const MENU_SUGAR = { levels: [0, 50, 100, 150], h: 244, dot: 60, label: 22, extra: 20 };
 export const MENU_EXTRA = { h: 156, price_size: 64, note_size: 22 };
-export const MENU_NOTE = { h: 156, qr: 156, title_size: 32, body_size: 24, site_size: 20 };
+export const MENU_NOTE = { h: 210, qr: 210, title_size: 36, body_size: 26, site_size: 22 };
 export const MENU_WIFI = { h: 156, icon: 84, note_size: 22 };
 
 export const MENU_INK = '#20181B';
@@ -45,9 +45,14 @@ export const MENU_TEXT_DEFAULTS = {
   extra_note: 'любой на выбор',
   wifi_title: 'бесплатный wi-fi',
   wifi_note: 'пароль спроси у бариста',
-  note_title: 'меню обновляется',
-  note_body: 'больше напитков — по QR',
+  note_title: 'полное меню на сайте',
+  note_body: 'все напитки, фото и заказ — по QR',
   note_site: 'yomoyo.su',
+  note_url: 'https://yomoyo.su',
+  qr2_title: 'мы в телеграме',
+  qr2_body: 'новинки, акции и розыгрыши',
+  qr2_site: 't.me/yomoyokimry',
+  qr2_url: 'https://t.me/yomoyokimry',
 };
 
 export type menu_text_key = keyof typeof MENU_TEXT_DEFAULTS;
@@ -61,8 +66,8 @@ export function sugar_key(level: number) {
   return `sugar_${level}` as menu_text_key;
 }
 
-export type extra_kind = 'logo' | 'options' | 'sugar' | 'extra' | 'wifi' | 'note';
-const extra_kinds: extra_kind[] = ['logo', 'options', 'sugar', 'extra', 'wifi', 'note'];
+export type extra_kind = 'logo' | 'options' | 'sugar' | 'extra' | 'wifi' | 'note' | 'qr2';
+const extra_kinds: extra_kind[] = ['logo', 'options', 'sugar', 'extra', 'wifi', 'note', 'qr2'];
 
 /** плашки, которые растут вместе с «масштабом плашек» */
 export function is_plate(kind: menu_block['kind']) {
@@ -146,6 +151,7 @@ export type menu_paint = {
   left: menu_block[];
   right: menu_block[];
   qr: string;
+  qr2?: string;
   texts: menu_texts;
   head_gap: number;
   block_gap: number;
@@ -180,7 +186,47 @@ export function block_label(block: menu_block, texts: menu_texts) {
   if (block.kind === 'sugar') return texts.sugar_title;
   if (block.kind === 'extra') return texts.extra_title;
   if (block.kind === 'wifi') return texts.wifi_title;
+  if (block.kind === 'qr2') return texts.qr2_title;
   return texts.note_title;
+}
+
+const BASIC_DRINK_MATCHERS = [
+  /ч[её]рн\S*\s+сахар/i,
+  /зел[её]н\S*\s+жасмин/i,
+  /кофе[\s-]+чай/i,
+  /ванильн\S*\s+милкти/i,
+  /матча\s+латте/i,
+];
+
+/** шаблон: 5 базовых напитков + комбо слева, крупный QR на сайт и второй QR справа */
+export function build_basic_qr_preset(groups: menu_group[], current: board_layout): board_layout {
+  const left: string[] = ['extra:logo'];
+  const hidden: string[] = [];
+  const items: Record<string, string[]> = {};
+  const combo_group = groups.find((g) => /комбо/i.test(g.title));
+
+  for (const g of groups) {
+    if (combo_group && g.id === combo_group.id) continue;
+    const matched = g.items.filter((it) => BASIC_DRINK_MATCHERS.some((re) => re.test(it.name)));
+    if (matched.length > 0) {
+      left.push(`group:${g.id}`);
+      items[g.id] = matched.map((it) => it.id);
+    } else {
+      hidden.push(`group:${g.id}`);
+    }
+  }
+  if (combo_group) {
+    left.push(`group:${combo_group.id}`);
+    items[combo_group.id] = combo_group.items.map((it) => it.id);
+  }
+
+  return {
+    ...current,
+    left,
+    right: ['extra:note', 'extra:qr2', 'extra:options', 'extra:sugar', 'extra:extra', 'extra:wifi'],
+    items,
+    hidden,
+  };
 }
 
 function move_key(from: string, id: string) {
