@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useHydrated } from '@/lib/use-hydrated';
 import Topbar from '@/components/study/topbar';
+import PdConsent from '@/components/pd-consent';
 import {
   empty_apply,
   intern_phone,
@@ -41,6 +42,7 @@ export default function CreatorIntake() {
   const [apply, set_apply] = useState<Apply>({ ...empty_apply, role: 'creator' });
   const [i, set_i] = useState(0);
   const [error, set_error] = useState('');
+  const [consent, set_consent] = useState(false);
   const [ready, set_ready] = useState(false);
   const [sending, set_sending] = useState(false);
   const [reading, set_reading] = useState(false);
@@ -119,6 +121,10 @@ export default function CreatorIntake() {
     const err = validate();
     if (err) {
       set_error(err);
+      return;
+    }
+    if (i === 3 && !consent) {
+      set_error('отметь согласие на обработку персональных данных');
       return;
     }
     const next: Apply = {
@@ -257,6 +263,12 @@ export default function CreatorIntake() {
                       ))}
                     </ul>
                   ) : null}
+                </div>
+              ) : null}
+
+              {i === 3 ? (
+                <div className="mx-auto mt-6 w-full max-w-md">
+                  <PdConsent checked={consent} on_change={set_consent} />
                 </div>
               ) : null}
 

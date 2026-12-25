@@ -23,6 +23,7 @@ import cart_fab from '@/components/cart-fab';
 import pickup_code_fab from '@/components/pickup-code-fab';
 import PickupCodeSheet from '@/components/pickup-code-sheet';
 import TopBar from '@/components/top-bar';
+import SiteFooter from '@/components/site-footer';
 import PromoBanners from '@/components/promo-banners';
 import KimryThermometer from '@/components/kimry-thermometer';
 import { useFrostDiscount } from '@/lib/frost-client';
@@ -1903,6 +1904,8 @@ export default function HomeClient({
             </div>
           </main>
       </section>
+
+      {!is_admin_edit ? <SiteFooter /> : null}
 
       {is_admin_edit
         ? createElement(ProductDrawerAdmin, {

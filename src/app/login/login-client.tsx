@@ -8,6 +8,8 @@ import { sanitize_auth_return_path } from '@/lib/auth-return';
 import { is_supabase_configured } from '@/lib/supabase/config';
 import { create_demo_user, sync_session } from '@/lib/demo-auth';
 import { is_vk_auth_configured } from '@/lib/vk-auth-config';
+import PdConsent from '@/components/pd-consent';
+import SiteFooter from '@/components/site-footer';
 
 type email_step = 'email' | 'sent';
 
@@ -24,6 +26,7 @@ export default function LoginClient() {
   const [email, set_email] = useState('');
   const [code, set_code] = useState('');
   const [email_step, set_email_step] = useState<email_step>('email');
+  const [consent, set_consent] = useState(false);
 
   const params_key = params.toString();
   const [seen_params, set_seen_params] = useState<string | null>(null);
@@ -86,6 +89,10 @@ export default function LoginClient() {
   }
 
   function handle_vk_login() {
+    if (!consent) {
+      set_error('отметьте согласие на обработку персональных данных');
+      return;
+    }
     set_loading(true);
     set_error('');
     const { error: err } = start_vk_sign_in(return_url);
@@ -96,6 +103,10 @@ export default function LoginClient() {
   }
 
   async function send_email_link() {
+    if (!consent) {
+      set_error('отметьте согласие на обработку персональных данных');
+      return;
+    }
     set_loading(true);
     set_error('');
 
@@ -191,6 +202,8 @@ export default function LoginClient() {
               </form>
             ) : (
               <>
+                <PdConsent checked={consent} on_change={set_consent} />
+
                 <button
                   type="button"
                   onClick={handle_vk_login}
@@ -312,6 +325,7 @@ export default function LoginClient() {
           )}
         </div>
       </div>
+      <SiteFooter />
     </main>
   );
 }

@@ -12,6 +12,7 @@ import PublishedHydrate from '@/components/published-hydrate';
 import active_order_widget from '@/components/active-order-widget';
 import HolidaySnow from '@/components/holiday-snow';
 import SiteVisitTracker from '@/components/site-visit-tracker';
+import CookieBanner from '@/components/cookie-banner';
 
 export const metadata: Metadata = {
   title: `${BRAND_NAME} — bubble tea`,
@@ -65,6 +66,7 @@ export default function root_layout({
         {createElement(HolidaySnow)}
         {createElement(SiteVisitTracker)}
         {createElement(active_order_widget)}
+        {createElement(CookieBanner)}
       </body>
     </html>
   );

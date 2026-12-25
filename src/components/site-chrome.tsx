@@ -7,6 +7,7 @@ import SiteHeader from '@/components/site-header';
 import TopBar from '@/components/top-bar';
 import NewsTicker from '@/components/news-ticker';
 import cart_mark from '@/components/cart-mark';
+import SiteFooter from '@/components/site-footer';
 import { get_auth_state, sign_out } from '@/lib/auth';
 import { clear_session, get_demo_user, type demo_user } from '@/lib/demo-auth';
 import { peek_header_user, remember_header_user } from '@/lib/header-user';
@@ -264,6 +265,7 @@ export default function SiteChrome({ children }: props) {
         <main className="menu-sheet-main">
           {children}
         </main>
+        <SiteFooter />
       </section>
 
       {createElement(location_modal, {

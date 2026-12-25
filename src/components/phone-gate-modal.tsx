@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { format_phone_input, phone_input_to_e164 } from '@/lib/phone';
 import { update_profile } from '@/lib/auth';
+import PdConsent from '@/components/pd-consent';
 
 type props = {
   open: boolean;
@@ -14,6 +15,7 @@ export default function PhoneGateModal({ open, on_close, on_saved }: props) {
   const [draft, set_draft] = useState('');
   const [saving, set_saving] = useState(false);
   const [error, set_error] = useState('');
+  const [consent, set_consent] = useState(false);
 
   const [was_open, set_was_open] = useState(false);
   if (was_open !== open) {
@@ -22,6 +24,7 @@ export default function PhoneGateModal({ open, on_close, on_saved }: props) {
       set_draft('');
       set_error('');
       set_saving(false);
+      set_consent(false);
     }
   }
 
@@ -32,6 +35,10 @@ export default function PhoneGateModal({ open, on_close, on_saved }: props) {
     const phone = phone_input_to_e164(draft);
     if (!phone) {
       set_error('введите номер полностью — 10 цифр после +7');
+      return;
+    }
+    if (!consent) {
+      set_error('отметьте согласие на обработку персональных данных');
       return;
     }
 
@@ -86,6 +93,10 @@ export default function PhoneGateModal({ open, on_close, on_saved }: props) {
             />
           </div>
         </label>
+
+        <div className="mt-4">
+          <PdConsent checked={consent} on_change={set_consent} />
+        </div>
 
         {error && <p className="mt-3 text-sm text-accent">{error}</p>}
 

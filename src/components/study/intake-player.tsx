@@ -7,6 +7,7 @@ import VisitPicker from '@/components/study/visit-picker'
 import { empty_apply, intern_phone, intern_phone_tel, load_apply, save_apply, steps, type Apply } from '@/lib/study/apply'
 import { get_active_spots, spot_display, subscribe_spot_store } from '@/lib/spot-store'
 import type { store_spot } from '@/lib/types'
+import PdConsent from '@/components/pd-consent'
 
 export default function IntakePlayer() {
   const router = useRouter()
@@ -15,6 +16,7 @@ export default function IntakePlayer() {
   const [error, set_error] = useState('')
   const [ready, set_ready] = useState(false)
   const [sending, set_sending] = useState(false)
+  const [consent, set_consent] = useState(false)
   const [spots, set_spots] = useState<store_spot[]>(() => get_active_spots())
 
   const done = i >= steps.length
@@ -88,6 +90,10 @@ export default function IntakePlayer() {
     const err = validate()
     if (err) {
       set_error(err)
+      return
+    }
+    if (i === steps.length - 1 && !consent) {
+      set_error('отметь согласие на обработку персональных данных')
       return
     }
     const next: Apply = { ...apply }
@@ -220,6 +226,12 @@ export default function IntakePlayer() {
                       {option}
                     </button>
                   ))}
+                </div>
+              ) : null}
+
+              {i === steps.length - 1 ? (
+                <div className="mx-auto mt-6 w-full max-w-md">
+                  <PdConsent checked={consent} on_change={set_consent} />
                 </div>
               ) : null}
 
