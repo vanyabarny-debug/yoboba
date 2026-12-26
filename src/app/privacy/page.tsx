@@ -1,5 +1,5 @@
 import { LegalH, LegalPage } from '@/components/legal-page';
-import { LEGAL } from '@/lib/legal';
+import { LEGAL, claims_contact } from '@/lib/legal';
 
 export default function page() {
   return (
@@ -11,9 +11,10 @@ export default function page() {
       <LegalH>1. оператор</LegalH>
       <p>{LEGAL.seller}</p>
       <p>ИНН {LEGAL.inn}, ОГРНИП {LEGAL.ogrnip}</p>
-      <p>Адрес: {LEGAL.address}</p>
+      <p>Адрес: {LEGAL.legal_address}</p>
       <p>
-        Контакты: {LEGAL.phone}, {LEGAL.email}
+        Контакты: {LEGAL.phone}
+        {LEGAL.email ? `, ${LEGAL.email}` : ''}
       </p>
       <LegalH>2. какие данные обрабатываются</LegalH>
       <p>В зависимости от действий на сайте оператор может обрабатывать:</p>
@@ -61,8 +62,8 @@ export default function page() {
       <LegalH>8. права субъекта</LegalH>
       <p>
         Вы вправе получить сведения об обработке своих данных, потребовать их уточнения, блокирования или уничтожения,
-        отозвать согласие и обжаловать действия оператора в Роскомнадзор или в суд. Запрос направляйте на {LEGAL.email} или
-        по телефону {LEGAL.phone}.
+        отозвать согласие и обжаловать действия оператора в Роскомнадзор или в суд. Запрос направляйте по{' '}
+        {claims_contact()}.
       </p>
       <LegalH>9. защита</LegalH>
       <p>

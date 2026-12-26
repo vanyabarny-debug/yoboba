@@ -1,5 +1,5 @@
 import { LegalH, LegalPage } from '@/components/legal-page';
-import { LEGAL } from '@/lib/legal';
+import { LEGAL, claims_contact } from '@/lib/legal';
 
 export default function page() {
   return (
@@ -11,9 +11,11 @@ export default function page() {
       <LegalH>1. продавец</LegalH>
       <p>{LEGAL.seller}</p>
       <p>ИНН {LEGAL.inn}, ОГРНИП {LEGAL.ogrnip}</p>
-      <p>Точка продаж: {LEGAL.address}</p>
+      <p>Юридический адрес: {LEGAL.legal_address}</p>
+      <p>Точка продаж: {LEGAL.shop_address}</p>
       <p>
-        Телефон {LEGAL.phone}, почта {LEGAL.email}
+        Телефон {LEGAL.phone}
+        {LEGAL.email ? `, почта ${LEGAL.email}` : ''}
       </p>
       <LegalH>2. предмет</LegalH>
       <p>
@@ -34,7 +36,7 @@ export default function page() {
       </p>
       <LegalH>5. получение</LegalH>
       <p>
-        Заказ выдаётся в точке продаж по адресу {LEGAL.address}. Гость проверяет состав при получении. Претензии по
+        Заказ выдаётся в точке продаж по адресу {LEGAL.shop_address}. Гость проверяет состав при получении. Претензии по
         качеству свежеприготовленного напитка принимаются сразу при выдаче либо в разумный срок, если недостаток нельзя
         было обнаружить сразу.
       </p>
@@ -57,7 +59,7 @@ export default function page() {
       </p>
       <LegalH>9. претензии</LegalH>
       <p>
-        Претензии направляются на {LEGAL.email} или по телефону {LEGAL.phone}. К отношениям сторон применяется право
+        Претензии направляются по {claims_contact()}. К отношениям сторон применяется право
         Российской Федерации.
       </p>
       <LegalH>10. изменение оферты</LegalH>

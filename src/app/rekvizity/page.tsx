@@ -1,5 +1,5 @@
 import { LegalH, LegalPage } from '@/components/legal-page';
-import { LEGAL } from '@/lib/legal';
+import { LEGAL, claims_contact } from '@/lib/legal';
 
 export default function page() {
   return (
@@ -11,22 +11,25 @@ export default function page() {
       <p>{LEGAL.seller}</p>
       <p>ИНН: {LEGAL.inn}</p>
       <p>ОГРНИП: {LEGAL.ogrnip}</p>
-      <p>Адрес точки продаж и место нахождения: {LEGAL.address}</p>
+      <p>Юридический адрес: {LEGAL.legal_address}</p>
+      <p>Адрес точки продаж: {LEGAL.shop_address}</p>
       <p>
         Телефон:{' '}
         <a href={`tel:${LEGAL.phone_tel}`} className="underline">
           {LEGAL.phone}
         </a>
       </p>
-      <p>
-        Электронная почта для обращений и претензий:{' '}
-        <a href={`mailto:${LEGAL.email}`} className="underline">
-          {LEGAL.email}
-        </a>
-      </p>
+      {LEGAL.email ? (
+        <p>
+          Электронная почта для обращений и претензий:{' '}
+          <a href={`mailto:${LEGAL.email}`} className="underline">
+            {LEGAL.email}
+          </a>
+        </p>
+      ) : null}
       <LegalH>претензии</LegalH>
       <p>
-        Претензию можно направить на электронную почту {LEGAL.email} или сообщить по телефону {LEGAL.phone}. В обращении
+        Претензию можно направить по {claims_contact()}. В обращении
         укажите номер заказа, дату и суть требования. Ответ направляется в сроки, установленные законом о защите прав
         потребителей.
       </p>

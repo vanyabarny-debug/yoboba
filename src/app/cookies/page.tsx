@@ -1,5 +1,5 @@
 import { LegalH, LegalPage } from '@/components/legal-page';
-import { LEGAL } from '@/lib/legal';
+import { LEGAL, claims_contact } from '@/lib/legal';
 
 export default function page() {
   return (
@@ -25,7 +25,7 @@ export default function page() {
       </p>
       <LegalH>подробнее</LegalH>
       <p>
-        Общий порядок обработки данных описан в политике конфиденциальности. Вопросы можно направить на {LEGAL.email}.
+        Общий порядок обработки данных описан в политике конфиденциальности. Вопросы можно направить по {claims_contact()}.
       </p>
     </LegalPage>
   );

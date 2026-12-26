@@ -10,15 +10,20 @@ export default function SiteFooter() {
             <p className="font-semibold text-neutral-900">{LEGAL.seller_short}</p>
             <p>ИНН {LEGAL.inn}</p>
             <p>ОГРНИП {LEGAL.ogrnip}</p>
-            <p>{LEGAL.address}</p>
+            <p>юр. адрес: {LEGAL.legal_address}</p>
+            <p>точка продаж: {LEGAL.shop_address}</p>
             <p>
               <a href={`tel:${LEGAL.phone_tel}`} className="hover:text-neutral-900">
                 {LEGAL.phone}
               </a>
-              {' · '}
-              <a href={`mailto:${LEGAL.email}`} className="hover:text-neutral-900">
-                {LEGAL.email}
-              </a>
+              {LEGAL.email ? (
+                <>
+                  {' · '}
+                  <a href={`mailto:${LEGAL.email}`} className="hover:text-neutral-900">
+                    {LEGAL.email}
+                  </a>
+                </>
+              ) : null}
             </p>
           </div>
           <nav className="flex max-w-sm flex-col gap-2">
@@ -31,7 +36,7 @@ export default function SiteFooter() {
         </div>
         <p className="mt-6 text-xs leading-relaxed text-neutral-400">
           информация на сайте не является публичной офертой, кроме документа «оферта». цены и наличие уточняйте при
-          заказе. претензии принимаются по телефону и на электронную почту.
+          заказе. претензии принимаются по телефону.
         </p>
         <p className="mt-2 text-xs text-neutral-400">© {new Date().getFullYear()} {LEGAL.brand}</p>
       </div>
