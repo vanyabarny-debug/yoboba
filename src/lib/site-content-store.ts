@@ -220,7 +220,7 @@ kanji: 模様
   {
     slug: 'kontakty',
     title: 'контакты',
-    body: '8 (980) 637-94-98',
+    body: '8 (996) 270-96-00',
   },
   {
     slug: 'akcii',
