@@ -45,7 +45,13 @@ import {
   was_script_told,
   type promo_hit,
 } from '@/lib/promo-rules';
-import { STUDENT_DISCOUNT_LABEL, student_line_price } from '@/lib/student-discount';
+import {
+  STUDENT_DISCOUNT_LABEL,
+  STUDENT_DISCOUNT_PCT,
+  frost_applies_to,
+  guest_line_price,
+} from '@/lib/student-discount';
+import { useFrostDiscount } from '@/lib/frost-client';
 import {
   cart_total_after_discount,
   discount_from_promo_badge,
@@ -258,6 +264,7 @@ export default function PosPanel({
   spot_id = null,
   spot_address = null,
 }: props) {
+  const frost_pct = useFrostDiscount();
   const [items, set_items] = useState<menu_item[]>([]);
   const [categories, set_categories] = useState<string[]>(default_categories);
   const [step, set_step] = useState<step>('categories');
@@ -537,10 +544,11 @@ export default function PosPanel({
       };
     }
     return {
-      unit: student_line_price(
+      unit: guest_line_price(
         line.price,
-        { category: menu?.category, menu_id: line.menu_id },
-        apply_student
+        { category: menu?.category, menu_id: line.menu_id, name: menu?.name ?? line.name },
+        apply_student,
+        frost_pct
       ),
       qty: line.quantity,
     };
@@ -548,13 +556,26 @@ export default function PosPanel({
   const total = cart_total_after_discount(priced_lines, discount, staff_drink);
   const menu_bar_total = cart.reduce((s, line) => {
     const menu = items.find((i) => i.id === line.menu_id);
-    const unit = student_line_price(
+    const unit = guest_line_price(
       line.price,
-      { category: menu?.category, menu_id: line.menu_id },
-      apply_student
+      { category: menu?.category, menu_id: line.menu_id, name: menu?.name ?? line.name },
+      apply_student,
+      frost_pct
     );
     return s + unit * line.quantity;
   }, 0);
+  const frost_wins =
+    !staff_drink &&
+    frost_pct > 0 &&
+    (!apply_student || frost_pct > STUDENT_DISCOUNT_PCT) &&
+    cart.some((line) => {
+      const menu = items.find((i) => i.id === line.menu_id);
+      return frost_applies_to({
+        category: menu?.category,
+        menu_id: line.menu_id,
+        name: menu?.name ?? line.name,
+      });
+    });
   const bar_total = staff_drink ? total : menu_bar_total;
   const ticket_label = discount_label(discount, staff_drink);
   const count = cart.reduce((s, i) => s + i.quantity, 0);
@@ -1317,9 +1338,11 @@ export default function PosPanel({
             <span className="text-sm text-neutral-500">
               {ticket_label
                 ? ticket_label
-                : apply_student
-                  ? STUDENT_DISCOUNT_LABEL
-                  : 'итого'}
+                : frost_wins
+                  ? `морозная скидка −${frost_pct}%`
+                  : apply_student
+                    ? STUDENT_DISCOUNT_LABEL
+                    : 'итого'}
             </span>
             <span className="flex items-baseline gap-3">
               {!staff_drink && cart.length ? (
@@ -1957,7 +1980,13 @@ export default function PosPanel({
                     {item.name}
                   </span>
                   <span className="block text-xs font-semibold tabular-nums text-neutral-900">
-                    {holiday_list_price(item)} ₽
+                    {guest_line_price(
+                      holiday_list_price(item),
+                      { category: item.category, id: item.id, name: item.name },
+                      false,
+                      frost_pct
+                    )}{' '}
+                    ₽
                   </span>
                 </div>
               </button>

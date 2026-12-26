@@ -14,7 +14,8 @@ import { clear_order_prep } from '@/lib/seller-prep-server';
 import type { order, order_item } from '@/lib/types';
 import { parse_prep_grams } from '@/lib/prep-grams';
 import { parse_cheese_cap } from '@/lib/cheese-cap';
-import { student_line_price } from '@/lib/student-discount';
+import { guest_line_price } from '@/lib/student-discount';
+import { current_frost_discount } from '@/lib/frost-server';
 import { discounted_unit, parse_discount } from '@/lib/pos-pricing';
 import {
   assert_order_stock,
@@ -570,6 +571,7 @@ export async function POST(request: Request) {
 
   const staff = Boolean(body.staff);
   const discount = staff ? null : parse_discount(body.discount);
+  const frost_pct = staff ? 0 : await current_frost_discount();
   const items: order_item[] = await (async () => {
     const configured = raw_items.map((row) => {
       const m = menu.get(row.menu_id);
@@ -625,10 +627,11 @@ export async function POST(request: Request) {
     const lines = configured.map((c, i) => ({
       unit: staff
         ? staff_costs?.[i] ?? 0
-        : student_line_price(
+        : guest_line_price(
             c.configured_unit,
-            { category: c.category, menu_id: c.menu_id },
-            student_verified
+            { category: c.category, menu_id: c.menu_id, name: c.name },
+            student_verified,
+            frost_pct
           ),
       qty: c.quantity,
     }));

@@ -36,7 +36,7 @@ export default function SiteFooter() {
         </div>
         <p className="mt-6 text-xs leading-relaxed text-neutral-400">
           информация на сайте не является публичной офертой, кроме документа «оферта». цены и наличие уточняйте при
-          заказе. претензии принимаются по телефону.
+          заказе. претензии принимаются по телефону и на электронную почту.
         </p>
         <p className="mt-2 text-xs text-neutral-400">© {new Date().getFullYear()} {LEGAL.brand}</p>
       </div>

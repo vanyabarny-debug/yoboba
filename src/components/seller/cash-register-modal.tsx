@@ -21,7 +21,8 @@ import {
 } from '@/lib/pos-pricing';
 import { get_topping_portion_price_value } from '@/lib/product-details';
 import { read_json_response } from '@/lib/read-json-response';
-import { STUDENT_DISCOUNT_LABEL, student_line_price } from '@/lib/student-discount';
+import { STUDENT_DISCOUNT_LABEL, guest_line_price, student_line_price } from '@/lib/student-discount';
+import { useFrostDiscount } from '@/lib/frost-client';
 import type { gift, order, order_item } from '@/lib/types';
 
 type staff_cost_line = {
@@ -246,6 +247,7 @@ export default function CashRegisterModal({
   }, [phone_draft, code_draft, order_id, staff_drink, lookup_guest]);
 
   const items = useMemo(() => (order?.items || []) as order_item[], [order?.items]);
+  const frost_pct = useFrostDiscount();
   const apply_student =
     !staff_drink && (Boolean(customer?.student_verified) || confirm_student);
 
@@ -296,22 +298,33 @@ export default function CashRegisterModal({
       items.map((item, index) => ({
         unit: staff_drink
           ? staff_costs?.[index] ?? 0
-          : student_line_price(
-              Number(item.list_price ?? item.price) || 0,
-              { menu_id: item.menu_id },
-              apply_student
-            ),
+          : item.list_price != null
+            ? guest_line_price(
+                Number(item.list_price) || 0,
+                { menu_id: item.menu_id, name: item.name },
+                apply_student,
+                frost_pct
+              )
+            : student_line_price(
+                Number(item.price) || 0,
+                { menu_id: item.menu_id },
+                apply_student
+              ),
         qty: Math.max(0, Number(item.quantity) || 0),
       })),
-    [items, apply_student, staff_drink, staff_costs]
+    [items, apply_student, staff_drink, staff_costs, frost_pct]
   );
   const total = cart_total_after_discount(priced_lines, staff_drink ? null : discount, staff_drink);
   const bar_total = items.reduce((s, item) => {
-    const unit = student_line_price(
-      Number(item.list_price ?? item.price) || 0,
-      { menu_id: item.menu_id },
-      apply_student
-    );
+    const unit =
+      item.list_price != null
+        ? guest_line_price(
+            Number(item.list_price) || 0,
+            { menu_id: item.menu_id, name: item.name },
+            apply_student,
+            frost_pct
+          )
+        : student_line_price(Number(item.price) || 0, { menu_id: item.menu_id }, apply_student);
     return s + unit * Math.max(0, Number(item.quantity) || 0);
   }, 0);
   const ticket = discount_label(staff_drink ? null : discount, staff_drink);

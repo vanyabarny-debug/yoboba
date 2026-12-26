@@ -12,8 +12,7 @@ export const LEGAL = {
   shop_address: 'Тверская область, г. Кимры, ул. Урицкого, 12',
   phone: '8 (996) 270-96-00',
   phone_tel: '+79962709600',
-  /** пустая строка: ящик для претензий ещё не подтверждён */
-  email: '',
+  email: 'vanya.barny@gmail.com',
   updated: '26 декабря 2026',
 } as const;
 
